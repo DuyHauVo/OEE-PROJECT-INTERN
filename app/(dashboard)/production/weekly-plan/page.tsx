@@ -1,10 +1,10 @@
 "use client"
 
 import { useState, useCallback, useEffect, useMemo } from "react"
-import { AppLayout } from "@/components/oee/app-layout"
-import { TaskCard } from "@/components/oee/task-card"
-import { JobDetailModal } from "@/components/oee/job-detail-modal"
-import { KPISummary } from "@/components/oee/kpi-summary"
+import { AppLayout } from "@/components/layout/app-layout"
+import { TaskCard } from "@/features/production/components/task-card"
+import { JobDetailModal } from "@/features/production/components/job-detail-modal"
+import { KPISummary } from "@/features/master-data/components/kpi-summary"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -16,9 +16,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { useDevices } from "@/features/device/hooks/useDevices"
-import { useProductionTasks } from "@/features/production/hooks/useProductionTasks"
+import { useProductionTasks, useUpdateTask } from "@/features/production/hooks/useProductionTasks"
 import { Device, ProductionTask } from "@/lib/types"
 import { toast } from "sonner"
 import { Loader2, FileSpreadsheet, FileText, Settings, Pencil, ClipboardList, GripVertical, Calendar, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react"
@@ -89,6 +96,7 @@ export default function WeeklyPlanPage() {
   // ---- React Query hooks ----
   const { data: deviceList = [], isLoading: loadingDevices } = useDevices()
   const { data: taskList = [], isLoading: loadingTasks } = useProductionTasks()
+  const updateMutation = useUpdateTask()
   const loading = loadingDevices || loadingTasks
 
   // ---- Rebuild machines from hook data whenever data or week changes ----
@@ -127,11 +135,21 @@ export default function WeeklyPlanPage() {
           if (!machineMap[mId].schedule[wd.date]) machineMap[mId].schedule[wd.date] = []
           if (!machineMap[mId].schedule[wd.date].find(i => i.jobId === task.jobId)) {
             let uiStatus: ScheduleItem['status'] = "pending"
-            const allShifts = task.shifts || []
-            const hasCompleted = allShifts.some(s => s.status?.toLowerCase().includes("hoàn") || s.status?.toLowerCase() === "completed")
-            const hasInProgress = allShifts.some(s => s.status?.toLowerCase().includes("chạy") || s.status?.toLowerCase().includes("đang"))
-            if (hasCompleted) uiStatus = "completed"
-            else if (hasInProgress) uiStatus = "in-progress"
+            
+            // Prioritize root status field
+            if (task.status === "completed") {
+              uiStatus = "completed"
+            } else if (task.status === "in-progress") {
+              uiStatus = "in-progress"
+            } else {
+              // Fallback to shifts if status is undefined/pending
+              const allShifts = task.shifts || []
+              const hasCompleted = allShifts.some(s => s.status?.toLowerCase().includes("hoàn") || s.status?.toLowerCase() === "completed")
+              const hasInProgress = allShifts.some(s => s.status?.toLowerCase().includes("chạy") || s.status?.toLowerCase().includes("đang"))
+              
+              if (hasCompleted) uiStatus = "completed"
+              else if (hasInProgress) uiStatus = "in-progress"
+            }
 
             machineMap[mId].schedule[wd.date].push({
               id: task._id || task.id || "",
@@ -249,9 +267,10 @@ export default function WeeklyPlanPage() {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case "completed": return "bg-green-50 border-green-300 text-green-700"
-      case "in-progress": return "bg-amber-50 border-amber-300 text-amber-700"
-      case "pending": return "bg-red-50 border-red-300 text-red-700"
+      case "completed": return "bg-emerald-50 border-emerald-300 text-emerald-700"
+      case "in-progress": return "bg-blue-50 border-blue-300 text-blue-700"
+      case "paused": return "bg-orange-50 border-orange-300 text-orange-700"
+      case "pending": return "bg-amber-50 border-amber-300 text-amber-700"
       default: return "bg-muted border-border text-muted-foreground"
     }
   }
@@ -304,15 +323,19 @@ export default function WeeklyPlanPage() {
         {/* Legend */}
         <div className="flex items-center gap-6 text-sm">
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 bg-green-50 border border-green-300 rounded" />
+            <div className="w-4 h-4 bg-emerald-50 border border-emerald-300 rounded" />
             <span>Đã hoàn thành</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 bg-amber-50 border border-amber-300 rounded" />
+            <div className="w-4 h-4 bg-blue-50 border border-blue-300 rounded" />
             <span>Đang thực hiện</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 bg-red-50 border border-red-300 rounded" />
+            <div className="w-4 h-4 bg-orange-50 border border-orange-300 rounded" />
+            <span>Đang tạm dừng</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-4 h-4 bg-amber-50 border border-amber-300 rounded" />
             <span>Chờ thực hiện</span>
           </div>
           <div className="flex items-center gap-2 ml-4">
@@ -677,8 +700,8 @@ export default function WeeklyPlanPage() {
                   {/* Left colored border indicator */}
                   <div className={cn(
                     "w-1 self-stretch rounded-full shrink-0",
-                    job.status === "completed" ? "bg-green-500" :
-                    job.status === "in-progress" ? "bg-amber-400" : "bg-red-400"
+                    job.status === "completed" ? "bg-emerald-500" :
+                    job.status === "in-progress" ? "bg-blue-500" : "bg-amber-500"
                   )} />
                   {/* Job ID */}
                   <div className="w-28 shrink-0">
@@ -699,13 +722,16 @@ export default function WeeklyPlanPage() {
                   {/* Status badge */}
                   <div className="shrink-0">
                     {job.status === "completed" && (
-                      <span className="text-xs font-medium px-2 py-1 rounded-full border border-green-300 bg-green-50 text-green-700">Đa hoàn thành</span>
+                      <span className="text-xs font-medium px-2 py-1 rounded-full border border-emerald-300 bg-emerald-50 text-emerald-700">Đã hoàn thành</span>
                     )}
                     {job.status === "in-progress" && (
-                      <span className="text-xs font-medium px-2 py-1 rounded-full border border-amber-300 bg-amber-50 text-amber-700">Đang thực hiện</span>
+                      <span className="text-xs font-medium px-2 py-1 rounded-full border border-blue-300 bg-blue-50 text-blue-700">Đang thực hiện</span>
+                    )}
+                    {job.status === "paused" && (
+                      <span className="text-xs font-medium px-2 py-1 rounded-full border border-orange-300 bg-orange-50 text-orange-700">Đang tạm dừng</span>
                     )}
                     {job.status === "pending" && (
-                      <span className="text-xs font-medium px-2 py-1 rounded-full border border-red-300 bg-red-50 text-red-600">Chờ thực hiện</span>
+                      <span className="text-xs font-medium px-2 py-1 rounded-full border border-amber-300 bg-amber-50 text-amber-600">Chờ thực hiện</span>
                     )}
                   </div>
                   {/* Date range */}
@@ -770,15 +796,43 @@ export default function WeeklyPlanPage() {
                     className="mt-1.5"
                   />
                 </div>
+                <div>
+                  <Label className="text-sm font-medium">Trạng thái</Label>
+                  <Select 
+                    value={editFormData.status} 
+                    onValueChange={(value) => setEditFormData({ ...editFormData, status: value })}
+                  >
+                    <SelectTrigger className="mt-1.5">
+                      <SelectValue placeholder="Chọn trạng thái" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pending">Chờ thực hiện</SelectItem>
+                      <SelectItem value="in-progress">Đang thực hiện</SelectItem>
+                      <SelectItem value="paused">Tạm dừng</SelectItem>
+                      <SelectItem value="completed">Hoàn thành</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               
               <div className="flex justify-end gap-2 pt-4">
                 <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
                   Hủy
                 </Button>
-                <Button className="bg-primary" onClick={() => {
-                  console.log("Updating schedule item:", editFormData)
-                  setEditDialogOpen(false)
+                <Button className="bg-primary" onClick={async () => {
+                  try {
+                    await updateMutation.mutateAsync({
+                      id: editItem.id,
+                      dto: {
+                        targetQuantity: editFormData.targetQty,
+                        actualQuantity: editFormData.completedQty,
+                        status: editFormData.status
+                      }
+                    })
+                    setEditDialogOpen(false)
+                  } catch (err) {
+                    // Error handled by mutation
+                  }
                 }}>
                   Lưu thay đổi
                 </Button>

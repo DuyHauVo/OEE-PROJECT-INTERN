@@ -23,7 +23,6 @@ import apiClient, { setAccessToken } from "@/lib/api/client"
 import { jwtDecode } from "jwt-decode"
 import { useAuthStore } from "@/store/authStore"
 
-// Khai báo Schema Validate Form (tương đương Yup)
 const loginSchema = z.object({
   username: z.string().min(1, { message: "Vui lòng nhập tên đăng nhập." }),
   password: z.string().min(1, { message: "Vui lòng nhập mật khẩu." }),
@@ -38,7 +37,6 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = React.useState<boolean>(false)
   const setAuth = useAuthStore(state => state.setAuth)
 
-  // Khởi tạo Form React Hook Form + Zod Resolver
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
@@ -48,7 +46,6 @@ export function LoginForm() {
     },
   })
 
-  // Load state Remember Me (Ghi nhớ đăng nhập) từ Local Storage giống dự án cũ
   React.useEffect(() => {
     const savedEmail = localStorage.getItem('savedEmail');
     const savedPassword = localStorage.getItem('savedPassword');
@@ -65,31 +62,25 @@ export function LoginForm() {
     setIsLoading(true)
 
     try {
-      // Direct call to Backend via Rewrite (proxy handles the path)
       const response = await apiClient.post('/login', {
         username: data.username, 
         password: data.password
       })
       
-      const resData = response.data || response; // axios responses unwrap via interceptor to res.data if not overridden, wait my unified client.ts didn't return response.data like api.ts did.
-
-      // We need to check if the unified client returns response or response.data. In our client interceptor `(response) => response`. So we get `response.data`.
+      const resData = response.data || response;
       const token = resData.token || resData.accessToken;
       const refreshToken = resData.refreshToken;
 
-      // Access Token (8h)
       setAccessToken(token);
       if (refreshToken) {
         localStorage.setItem('refreshToken', refreshToken);
       }
       document.cookie = "isLoggedIn=true; path=/; max-age=28800";
       
-      // Decode để lấy role và lưu localStorage
       const decodedToken: any = jwtDecode(token)
       const role = decodedToken.user ? decodedToken.user.role : decodedToken.role;
       localStorage.setItem('role', role)
 
-      // Update Zustand
       setAuth({
         id: decodedToken.id || '',
         username: data.username,
@@ -98,7 +89,6 @@ export function LoginForm() {
       })
       localStorage.setItem('role', role)
 
-      // Xử lý Ghi nhớ thông tin (Chỉ lưu user credentials cho Auto-fill)
       if (data.rememberMe) {
         localStorage.setItem('savedEmail', data.username)
         localStorage.setItem('savedPassword', data.password)
@@ -113,7 +103,6 @@ export function LoginForm() {
          description: `Chào mừng bạn quay trở lại, quyền hệ thống: ${role}`,
       })
       
-      // Refresh trang để state AuthGuard update hoặc redirect
       if (role === 'CNVH') {
           window.location.href = '/dashboard/mobile';
       } else {

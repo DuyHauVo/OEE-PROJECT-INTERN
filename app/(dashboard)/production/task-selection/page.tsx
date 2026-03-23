@@ -1,8 +1,8 @@
-"use client"
+﻿"use client"
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { AppLayout } from "@/components/oee/app-layout"
+import { AppLayout } from "@/components/layout/app-layout"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -28,9 +28,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { TaskDetailDialog } from "@/components/oee/task-detail-dialog"
+import { TaskDetailDialog } from "@/features/production/components/task-detail-dialog"
 import { cn } from "@/lib/utils"
-import { getProductionTasks, getDevices, ProductionTask, Device } from "@/lib/api-production"
+import { getProductionTasks, getDevices, ProductionTask, Device } from "@/lib/api/production-helpers.api"
 import { Search, RefreshCw, List, Grid3X3, ArrowDown, Play, Eye, Check, Plus, Loader2 } from "lucide-react"
 import { useEffect, useCallback } from "react"
 import { toast } from "sonner"

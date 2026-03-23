@@ -10,13 +10,15 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { AlertCircle, CheckCircle2, Zap } from "lucide-react"
 import { useRouter } from "next/navigation"
+import { ProductionAssignment } from "@/lib/types"
 
 interface TaskDetailDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  task: any
+  task: ProductionAssignment | null
   mode: "confirm" | "view" | "success"
-  onStart?: (task: any) => void
+  onStart?: (task: ProductionAssignment) => void
+  onUpdate?: () => void
 }
 
 export function TaskDetailDialog({
@@ -25,6 +27,7 @@ export function TaskDetailDialog({
   task,
   mode,
   onStart,
+  onUpdate,
 }: TaskDetailDialogProps) {
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
@@ -33,16 +36,22 @@ export function TaskDetailDialog({
 
   const handleStartProduction = async () => {
     setIsLoading(true)
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1000))
-    if (onStart) {
-      onStart(task)
+    try {
+      if (onStart && task) {
+        await onStart(task)
+      }
+    } finally {
+      setIsLoading(false)
     }
   }
 
   const handleUpdateProduction = () => {
     onOpenChange(false)
-    router.push("/production/update")
+    if (onUpdate) {
+      onUpdate()
+    } else {
+      router.push("/production/update")
+    }
   }
 
   const getStatusColor = (status: string) => {
@@ -144,7 +153,7 @@ export function TaskDetailDialog({
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground mb-1">SẢN LƯỢNG</p>
-                  <p className="text-sm font-semibold">{task.quantity?.toLocaleString()} sp</p>
+                  <p className="text-sm font-semibold">{task.targetQuantity?.toLocaleString()} sp</p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground mb-1">NGÀY BẮT ĐẦU</p>
@@ -216,7 +225,7 @@ export function TaskDetailDialog({
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground mb-1">SẢN LƯỢNG</p>
-                  <p className="text-sm font-semibold">{task.quantity?.toLocaleString()} sp</p>
+                  <p className="text-sm font-semibold">{task.targetQuantity?.toLocaleString()} sp</p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground mb-1">NGÀY BẮT ĐẦU</p>

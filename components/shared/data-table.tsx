@@ -79,17 +79,12 @@ export function DataTable<T extends { id: string }>({
     const itemObj = item as Record<string, unknown>
     const queryLower = searchQuery.toLowerCase()
     
-    // First, check if name field matches
     if (itemObj.name && String(itemObj.name).toLowerCase().includes(queryLower)) {
       return true
     }
-    
-    // Then check code field
     if (itemObj.code && String(itemObj.code).toLowerCase().includes(queryLower)) {
       return true
     }
-    
-    // Finally check all other fields
     return Object.entries(itemObj).some(([key, value]) => {
       if (key === "name" || key === "code" || key === "id") return false
       return String(value ?? "").toLowerCase().includes(queryLower)
@@ -147,7 +142,6 @@ export function DataTable<T extends { id: string }>({
   }
 
   const handleExportExcel = () => {
-    // Convert data to CSV format
     const headers = columns.map(col => col.header).join(",")
     const rows = data.map(item => 
       columns.map(col => {
@@ -297,49 +291,19 @@ export function DataTable<T extends { id: string }>({
         </div>
 
         <div className="flex items-center gap-1">
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => setCurrentPage(1)}
-            disabled={currentPage === 1}
-          >
+          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setCurrentPage(1)} disabled={currentPage === 1}>
             <ChevronsLeft className="h-4 w-4" />
           </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
-          >
+          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          
-          <Button
-            variant="default"
-            size="icon"
-            className="h-8 w-8"
-          >
+          <Button variant="default" size="icon" className="h-8 w-8">
             {currentPage}
           </Button>
-
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            disabled={currentPage === totalPages}
-          >
+          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
             <ChevronRight className="h-4 w-4" />
           </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => setCurrentPage(totalPages)}
-            disabled={currentPage === totalPages}
-          >
+          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setCurrentPage(totalPages)} disabled={currentPage === totalPages}>
             <ChevronsRight className="h-4 w-4" />
           </Button>
         </div>
@@ -419,19 +383,11 @@ export function DataTable<T extends { id: string }>({
           
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
-              <Button 
-                variant="outline" 
-                className="h-20 flex flex-col items-center justify-center gap-2"
-                onClick={handleExportExcel}
-              >
+              <Button variant="outline" className="h-20 flex flex-col items-center justify-center gap-2" onClick={handleExportExcel}>
                 <FileSpreadsheet className="h-8 w-8 text-status-running" />
                 <span className="text-sm">Xuất CSV</span>
               </Button>
-              <Button 
-                variant="outline" 
-                className="h-20 flex flex-col items-center justify-center gap-2"
-                onClick={handleExportExcel}
-              >
+              <Button variant="outline" className="h-20 flex flex-col items-center justify-center gap-2" onClick={handleExportExcel}>
                 <FileSpreadsheet className="h-8 w-8 text-status-running" />
                 <span className="text-sm">Xuất Excel (.xlsx)</span>
               </Button>
@@ -453,7 +409,7 @@ export function DataTable<T extends { id: string }>({
         </DialogContent>
       </Dialog>
 
-      </div>
+    </div>
   )
 }
 

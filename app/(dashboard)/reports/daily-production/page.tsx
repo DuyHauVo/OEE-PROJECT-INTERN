@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { AppLayout } from "@/components/oee/app-layout"
+import { AppLayout } from "@/components/layout/app-layout"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -23,7 +23,10 @@ import {
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
-import { Download, Printer, ChevronLeft, ChevronRight } from "lucide-react"
+import { Download, Printer, ChevronLeft, ChevronRight, Loader2 } from "lucide-react"
+import { useProductionTasks } from "@/features/production/hooks/useProductionTasks"
+import { format } from "date-fns"
+import { ProductionTask } from "@/lib/types"
 
 interface ReportData {
   date: string
@@ -45,207 +48,87 @@ interface ReportData {
   ngReason: string
 }
 
-const mockReportData: ReportData[] = [
-  {
-    date: "25-JEP-2024",
-    jobId: "202609250001",
-    machineCode: "52964525",
-    productCode: "1205664",
-    process: "May cắt C1",
-    quantity: 1000,
-    priority: "Cấp",
-    machine: "Máy cắt 01",
-    targetQty: 900,
-    oeePercent: 92,
-    processStartTime: "1:05:20",
-    processEndTime: "2:10:40",
-    runTime: "1:05:20",
-    defectQty: 8,
-    defectRate: "92%",
-    ngPercent: "95%",
-    ngReason: "Cắt",
-  },
-  {
-    date: "25-JEP-2024",
-    jobId: "202609250002",
-    machineCode: "4679645",
-    productCode: "4657645",
-    process: "May dập",
-    quantity: 280,
-    priority: "bình",
-    machine: "Máy dập",
-    targetQty: 260,
-    oeePercent: 75,
-    processStartTime: "1:05:20",
-    processEndTime: "2:10:40",
-    runTime: "1:05:20",
-    defectQty: 18,
-    defectRate: "64%",
-    ngPercent: "45%",
-    ngReason: "Dập",
-  },
-  {
-    date: "25-JEP-2024",
-    jobId: "202609250003",
-    machineCode: "4564356",
-    productCode: "1205664",
-    process: "May ưu",
-    quantity: 1500,
-    priority: "ưu",
-    machine: "Máy ưu",
-    targetQty: 1850,
-    oeePercent: 88,
-    processStartTime: "1:05:20",
-    processEndTime: "2:10:40",
-    runTime: "1:05:20",
-    defectQty: 4,
-    defectRate: "85%",
-    ngPercent: "93%",
-    ngReason: "Rơi",
-  },
-  {
-    date: "25-JEP-2024",
-    jobId: "202609250004",
-    machineCode: "4956966",
-    productCode: "4956966",
-    process: "May cắt C2",
-    quantity: 870,
-    priority: "Cấp",
-    machine: "Máy cắt 02",
-    targetQty: 900,
-    oeePercent: 68,
-    processStartTime: "1:05:20",
-    processEndTime: "2:10:40",
-    runTime: "1:05:20",
-    defectQty: 22,
-    defectRate: "60%",
-    ngPercent: "55%",
-    ngReason: "Cắt",
-  },
-  {
-    date: "25-JEP-2024",
-    jobId: "202609250005",
-    machineCode: "5797798",
-    productCode: "1205664",
-    process: "May cắt C3",
-    quantity: 2650,
-    priority: "Cấp",
-    machine: "Máy cắt 03",
-    targetQty: 2820,
-    oeePercent: 90,
-    processStartTime: "1:05:20",
-    processEndTime: "2:10:40",
-    runTime: "1:05:20",
-    defectQty: 6,
-    defectRate: "90%",
-    ngPercent: "93%",
-    ngReason: "Cắt",
-  },
-  {
-    date: "25-JEP-2024",
-    jobId: "202609250006",
-    machineCode: "8675746",
-    productCode: "1205664",
-    process: "May cắt C1",
-    quantity: 2063,
-    priority: "Cấp",
-    machine: "Máy cắt 01",
-    targetQty: 1700,
-    oeePercent: 72,
-    processStartTime: "1:05:20",
-    processEndTime: "2:10:40",
-    runTime: "1:05:20",
-    defectQty: 15,
-    defectRate: "72%",
-    ngPercent: "72%",
-    ngReason: "Cắt",
-  },
-  {
-    date: "25-JEP-2024",
-    jobId: "202609250007",
-    machineCode: "7986546",
-    productCode: "1205664",
-    process: "May cắt C2",
-    quantity: 2063,
-    priority: "Cấp",
-    machine: "Máy cắt 02",
-    targetQty: 1980,
-    oeePercent: 88,
-    processStartTime: "1:05:20",
-    processEndTime: "2:10:40",
-    runTime: "1:05:20",
-    defectQty: 3,
-    defectRate: "95%",
-    ngPercent: "97%",
-    ngReason: "Cắt",
-  },
-  {
-    date: "25-JEP-2024",
-    jobId: "202609250008",
-    machineCode: "4534536",
-    productCode: "1205664",
-    process: "May dập",
-    quantity: 2063,
-    priority: "bình",
-    machine: "Máy dập",
-    targetQty: 1400,
-    oeePercent: 28,
-    processStartTime: "1:05:20",
-    processEndTime: "2:10:40",
-    runTime: "1:05:20",
-    defectQty: 30,
-    defectRate: "62%",
-    ngPercent: "58%",
-    ngReason: "Dập",
-  },
-]
 
 export default function DailyProductionReportPage() {
+  const today = format(new Date(), "yyyy-MM-dd")
   const [filters, setFilters] = useState({
     keyword: "",
-    jobId: "2024092501",
+    jobId: "",
     productCode: "",
     status: "",
     machineCode: "",
-    dateFrom: "09/25/2024",
-    dateTo: "09/25/2024",
+    dateFrom: today,
+    dateTo: today,
+  })
+
+  const { data: tasks = [], isLoading } = useProductionTasks({
+    startDate: filters.dateFrom,
+    endDate: filters.dateTo,
+    key: filters.machineCode,
   })
 
   const [currentPage, setCurrentPage] = useState(1)
   const pageSize = 10
-  const totalPages = Math.ceil(mockReportData.length / pageSize)
-  const startIdx = (currentPage - 1) * pageSize
-  const visibleData = mockReportData.slice(startIdx, startIdx + pageSize)
-
   const handleFilterChange = (key: string, value: string) => {
     setFilters(prev => ({ ...prev, [key]: value }))
+    setCurrentPage(1)
   }
 
   const handleReset = () => {
     setFilters({
       keyword: "",
-      jobId: "2024092501",
+      jobId: "",
       productCode: "",
       status: "",
       machineCode: "",
-      dateFrom: "09/25/2024",
-      dateTo: "09/25/2024",
+      dateFrom: today,
+      dateTo: today,
     })
   }
 
+  // Filter tasks locally based on keyword and other filters that might be client-side only for now
+  const filteredTasks = tasks.filter(task => {
+    if (filters.keyword && !task.jobId?.toLowerCase().includes(filters.keyword.toLowerCase()) && !task.productName?.toLowerCase().includes(filters.keyword.toLowerCase())) return false
+    if (filters.jobId && filters.jobId !== "all_jobs" && task.jobId !== filters.jobId) return false
+    if (filters.productCode && filters.productCode !== "all_products" && task.productCode !== filters.productCode) return false
+    if (filters.status && task.status !== filters.status) return false
+    return true
+  })
+
+  const totalPages = Math.ceil(filteredTasks.length / pageSize)
+  const startIdx = (currentPage - 1) * pageSize
+  const visibleData = filteredTasks.slice(startIdx, startIdx + pageSize)
+
   // Calculate summary metrics
-  const totalOrders = mockReportData.length
-  const totalQuantity = mockReportData.reduce((sum, item) => sum + item.quantity, 0)
-  const totalDefects = mockReportData.reduce((sum, item) => sum + item.defectQty, 0)
-  const avgOEE = Math.round(
-    mockReportData.reduce((sum, item) => sum + item.oeePercent, 0) / mockReportData.length
-  )
-  const avgEfficiency = Math.round(
-    mockReportData.reduce((sum, item) => sum + parseInt(item.defectRate), 0) / mockReportData.length
-  )
-  const errorRate = Math.round(
-    (totalDefects / totalQuantity) * 100
-  )
+  const totalOrders = filteredTasks.length
+  const totalQuantity = filteredTasks.reduce((sum, item) => sum + (item.actualQuantity || 0), 0)
+  const totalDefects = filteredTasks.reduce((sum, item) => sum + (item.ngQuantity || 0), 0)
+  
+  // Get unique values for filters
+  const uniqueJobIds = Array.from(new Set(tasks.map(t => t.jobId).filter(Boolean)))
+  const uniqueProductCodes = Array.from(new Set(tasks.map(t => t.productCode).filter(Boolean)))
+  const uniqueMachineCodes = Array.from(new Set(tasks.map(t => t.key).filter(Boolean)))
+
+  // OEE Logic (Simplified for report based on available data)
+  const calculateOEE = (task: ProductionTask) => {
+    if (!task.actualQuantity || task.actualQuantity === 0) return 0
+    // Simplified: Quality = (Actual - NG) / Actual
+    const quality = ((task.actualQuantity - (task.ngQuantity || 0)) / task.actualQuantity) * 100
+    // Placeholder for availability and performance if not fully tracked yet
+    const availability = task.status === 'completed' ? 100 : 85 
+    const performance = (task.actualQuantity / (task.targetQuantity || 1)) * 100
+    return Math.round((availability * performance * quality) / 10000)
+  }
+
+  const avgOEE = filteredTasks.length > 0 
+    ? Math.round(filteredTasks.reduce((sum, item) => sum + calculateOEE(item), 0) / filteredTasks.length)
+    : 0
+
+  const avgEfficiency = filteredTasks.length > 0
+    ? Math.round(filteredTasks.reduce((sum, item) => sum + ((item.actualQuantity || 0) / (item.targetQuantity || 1)) * 100, 0) / filteredTasks.length)
+    : 0
+
+  const errorRate = totalQuantity > 0 ? Math.round((totalDefects / totalQuantity) * 100) : 0
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
@@ -266,16 +149,26 @@ export default function DailyProductionReportPage() {
     return "bg-red-100 text-red-700"
   }
 
+  const formatDuration = (ms: number) => {
+    if (ms < 0) return "-"
+    const totalSeconds = Math.floor(ms / 1000)
+    const hours = Math.floor(totalSeconds / 3600)
+    const minutes = Math.floor((totalSeconds % 3600) / 60)
+    const seconds = totalSeconds % 60
+    return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`
+  }
+
   return (
-    <AppLayout title="Báo cáo sản xuất">
+    <AppLayout>
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold">Báo cáo sản xuất hàng ngày</h1>
-            <p className="text-sm text-muted-foreground">SỨ GHI - 2024-09-25</p>
+            <p className="text-sm text-muted-foreground uppercase">{filters.dateFrom === filters.dateTo ? format(new Date(filters.dateFrom), "dd-MMM-yyyy") : `${filters.dateFrom} - ${filters.dateTo}`}</p>
           </div>
           <div className="flex gap-2">
+            {isLoading && <Loader2 className="h-5 w-5 animate-spin text-blue-600 self-center mr-2" />}
             <Button variant="outline" className="gap-2">
               <Download className="h-4 w-4" />
               Xuất Excel
@@ -314,8 +207,10 @@ export default function DailyProductionReportPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="2024092501">2024092501</SelectItem>
-                  <SelectItem value="2024092502">2024092502</SelectItem>
+                  <SelectItem value="all_jobs">-- Tất cả LSX --</SelectItem>
+                  {uniqueJobIds.map(id => (
+                    <SelectItem key={id} value={id || ""}>{id}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -328,8 +223,10 @@ export default function DailyProductionReportPage() {
                   <SelectValue placeholder="-- Mã sản phẩm --" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="sp1">Sản phẩm 1</SelectItem>
-                  <SelectItem value="sp2">Sản phẩm 2</SelectItem>
+                  <SelectItem value="all_products">-- Tất cả sản phẩm --</SelectItem>
+                  {uniqueProductCodes.map(code => (
+                    <SelectItem key={code} value={code || ""}>{code}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -358,8 +255,10 @@ export default function DailyProductionReportPage() {
                   <SelectValue placeholder="-- Mã thiết bị --" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="m1">Máy 1</SelectItem>
-                  <SelectItem value="m2">Máy 2</SelectItem>
+                  <SelectItem value="all_machines">-- Tất cả thiết bị --</SelectItem>
+                  {uniqueMachineCodes.map(code => (
+                    <SelectItem key={code} value={code || ""}>{code}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -432,6 +331,7 @@ export default function DailyProductionReportPage() {
                 <TableRow className="bg-muted/50">
                   <TableHead className="text-xs font-semibold uppercase">STT</TableHead>
                   <TableHead className="text-xs font-semibold uppercase">Ngày SX</TableHead>
+                  <TableHead className="text-xs font-semibold uppercase">Thiết bị</TableHead>
                   <TableHead className="text-xs font-semibold uppercase">Mã JobID</TableHead>
                   <TableHead className="text-xs font-semibold uppercase">Mã sản phẩm</TableHead>
                   <TableHead className="text-xs font-semibold uppercase">SL mục tiêu</TableHead>
@@ -441,48 +341,72 @@ export default function DailyProductionReportPage() {
                   <TableHead className="text-xs font-semibold uppercase">TG bắt đầu</TableHead>
                   <TableHead className="text-xs font-semibold uppercase">TG kết thúc</TableHead>
                   <TableHead className="text-xs font-semibold uppercase">TG chạy</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase">Tỷ lệ hấy chạy</TableHead>
                   <TableHead className="text-xs font-semibold uppercase">Hiệu suất</TableHead>
+                  <TableHead className="text-xs font-semibold uppercase">OEE</TableHead>
                   <TableHead className="text-xs font-semibold uppercase">Tỷ lệ NG</TableHead>
                   <TableHead className="text-xs font-semibold uppercase">Độ ưu tiên</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visibleData.map((item, idx) => (
-                  <TableRow key={idx} className="hover:bg-muted/50 transition-colors">
-                    <TableCell className="text-sm">{startIdx + idx + 1}</TableCell>
-                    <TableCell className="text-sm">{item.date}</TableCell>
-                    <TableCell className="text-sm font-medium text-blue-600">{item.jobId}</TableCell>
-                    <TableCell className="text-sm">{item.productCode}</TableCell>
-                    <TableCell className="text-sm font-medium">{item.targetQty}</TableCell>
-                    <TableCell className="text-sm">{item.process}</TableCell>
-                    <TableCell className="text-sm font-medium">{item.quantity}</TableCell>
-                    <TableCell className="text-sm">{item.defectQty}</TableCell>
-                    <TableCell className="text-sm">{item.processStartTime}</TableCell>
-                    <TableCell className="text-sm">{item.processEndTime}</TableCell>
-                    <TableCell className="text-sm">{item.runTime}</TableCell>
-                    <TableCell className="text-sm">
-                      <Badge variant="secondary" className={cn("text-xs", getPercentageColor(parseInt(item.defectRate)))}>
-                        {item.defectRate}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      <Badge variant="secondary" className={cn("text-xs", getPercentageColor(item.oeePercent))}>
-                        {item.oeePercent}%
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      <Badge variant="secondary" className={cn("text-xs", getPercentageColor(parseInt(item.ngPercent)))}>
-                        {item.ngPercent}%
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      <Badge className={cn("text-xs border", getPriorityColor(item.priority))}>
-                        {item.priority}
-                      </Badge>
+                {visibleData.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={15} className="text-center py-10 text-muted-foreground">
+                      {isLoading ? "Đang tải dữ liệu..." : "Không tìm thấy dữ liệu sản xuất cho khoảng thời gian này."}
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : (
+                  visibleData.map((item, idx) => {
+                    const oee = calculateOEE(item)
+                    const efficiency = Math.round(((item.actualQuantity || 0) / (item.targetQuantity || 1)) * 100)
+                    const ngRate = item.actualQuantity ? Math.round(((item.ngQuantity || 0) / item.actualQuantity) * 100) : 0
+                    
+                    const effectiveStartTime = item.actualStartTime || (item.status !== 'pending' ? item.createdAt : null)
+                    const effectiveEndTime = item.actualEndTime || (item.status === 'completed' ? item.updatedAt : null)
+                    const durationMs = effectiveStartTime ? (
+                      (effectiveEndTime ? new Date(effectiveEndTime).getTime() : Date.now()) 
+                      - new Date(effectiveStartTime).getTime()
+                    ) : 0
+
+                    return (
+                      <TableRow key={item._id || item.id || idx} className="hover:bg-muted/50 transition-colors">
+                        <TableCell className="text-sm">{startIdx + idx + 1}</TableCell>
+                        <TableCell className="text-sm">{item.date ? format(new Date(item.date), "dd-MM-yyyy") : "-"}</TableCell>
+                        <TableCell className="text-sm font-medium">{item.deviceName || item.key}</TableCell>
+                        <TableCell className="text-sm font-medium text-blue-600">{item.jobId}</TableCell>
+                        <TableCell className="text-sm">{item.productId}</TableCell>
+                        <TableCell className="text-sm font-medium">{item.targetQuantity}</TableCell>
+                        <TableCell className="text-sm">{item.process}</TableCell>
+                        <TableCell className="text-sm font-medium">{item.actualQuantity}</TableCell>
+                        <TableCell className="text-sm">{item.ngQuantity || 0}</TableCell>
+                        <TableCell className="text-sm min-w-[100px]">{effectiveStartTime ? format(new Date(effectiveStartTime), "HH:mm:ss") : "-"}</TableCell>
+                        <TableCell className="text-sm min-w-[100px]">{effectiveEndTime ? format(new Date(effectiveEndTime), "HH:mm:ss") : "-"}</TableCell>
+                        <TableCell className="text-sm min-w-[100px]">
+                          {formatDuration(durationMs)}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          <Badge variant="secondary" className={cn("text-xs", getPercentageColor(efficiency))}>
+                            {efficiency}%
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          <Badge variant="secondary" className={cn("text-xs", getPercentageColor(oee))}>
+                            {oee}%
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          <Badge variant="secondary" className={cn("text-xs", getPercentageColor(100 - ngRate))}>
+                            {ngRate}%
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm text-center">
+                          <Badge className={cn("text-xs border uppercase", getPriorityColor(item.priority || "medium"))}>
+                            {item.priority || "Bình"}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })
+                )}
               </TableBody>
             </Table>
           </div>
@@ -490,7 +414,7 @@ export default function DailyProductionReportPage() {
           {/* Pagination */}
           <div className="flex items-center justify-between px-6 py-3 border-t">
             <div className="text-sm text-muted-foreground">
-              Hiển thị 1-{Math.min(pageSize, mockReportData.length)}/{mockReportData.length} bản ghi
+              Hiển thị {startIdx + 1}-{Math.min(startIdx + pageSize, filteredTasks.length)}/{filteredTasks.length} bản ghi
             </div>
             <div className="flex gap-1">
               <Button

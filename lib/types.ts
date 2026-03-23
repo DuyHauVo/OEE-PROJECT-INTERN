@@ -98,6 +98,7 @@ export interface ProductionTask {
   date: string
   startDate?: string
   endDate?: string
+  status?: string
   stt?: number
   key: string
   deviceName: string
@@ -108,13 +109,18 @@ export interface ProductionTask {
   productName?: string
   targetQuantity: number
   actualQuantity?: number
+  ngQuantity?: number
   standardTime?: number
   notes?: string
   priority?: 'low' | 'medium' | 'high'
   process?: string
   progress?: number // Compatibility
   shifts: Shift[]
-  updatedAt?: string
+  actualStartTime?: string | Date
+  actualEndTime?: string | Date
+  createdAt?: string | Date
+  updatedAt?: string | Date
+  defects?: ProductionDefect[]
 }
 
 export interface ProductionProgressUpdate {
@@ -131,6 +137,20 @@ export interface ProductionProgressUpdate {
   stopReasonName?: string
   stopDuration?: number
   notes?: string
+  defects?: ProductionDefect[]
+}
+
+export interface ProductionDefect {
+  id?: string
+  _id?: string
+  jobId: string
+  deviceId: string
+  quantity: number
+  reason: string
+  note?: string
+  shiftName?: string
+  operator?: string
+  createdAt?: string | Date
 }
 
 export interface ProductionReport {
@@ -207,8 +227,56 @@ export interface NGStatistics {
   totalNG: number
   ngRate: number
   ngTrend: number
+  rateTrend?: number
   topMachine: { name: string; count: number; rate: number }
   topReason: { name: string; count: number; percentage: number }
   dailyData: { date: string; count: number }[]
   reasonBreakdown: { name: string; count: number; percentage: number; color: string }[]
 }
+
+// ==================== Production Assignment & Weekly Plan Types ====================
+
+export interface ProductionAssignment {
+  id: string
+  jobId: string
+  equipmentId: string
+  equipmentName: string
+  productId: string
+  productCode: string
+  process: string
+  targetQuantity: number
+  standardTime?: string
+  startDate: string
+  endDate: string
+  status: 'pending' | 'in-progress' | 'completed' | 'paused'
+  notes?: string
+}
+
+export interface Equipment {
+  id: string
+  code: string
+  name: string
+  areaId: string
+  areaName: string
+  description?: string
+  status: 'active' | 'inactive'
+}
+
+export interface WeeklyPlanScheduleItem {
+  id: string
+  jobId: string
+  productCode: string
+  process: string
+  targetQty: number
+  completedQty?: number
+  status: 'completed' | 'in-progress' | 'pending' | 'paused'
+}
+
+export interface WeeklyPlanMachine {
+  id: string
+  name: string
+  code: string
+  status: string
+  schedule: Record<string, WeeklyPlanScheduleItem[]>
+}
+

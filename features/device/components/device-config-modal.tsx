@@ -218,11 +218,11 @@ export function DeviceConfigModal({ device, open, onOpenChange }: Props) {
                        <Input value={form.deviceName} onChange={e => setForm({...form, deviceName: e.target.value})} className="border-gray-300 h-12 text-base font-medium rounded-xl focus:ring-teal-500/20 focus:border-teal-500" />
                     </div>
                     <div className="space-y-3">
-                       <Label className="text-[13px] font-bold text-gray-700 uppercase tracking-wide">Phân xưởng <span className="text-red-500">*</span></Label>
+                        <Label className="text-[13px] font-bold text-gray-700 uppercase tracking-wide">Khu vực <span className="text-red-500">*</span></Label>
                        <Select value={form.areaName} onValueChange={v => setForm({...form, areaName: v})}>
                          <SelectTrigger className="border-gray-300 h-12 text-base font-medium rounded-xl focus:ring-teal-500/20 focus:border-teal-500"><SelectValue /></SelectTrigger>
                          <SelectContent>
-                           {areas.filter(a => a.levelId === 'lv3').map(a => (
+                           {areas.filter(a => a.levelId === 'lv4').map(a => (
                              <SelectItem key={a._id} value={a.areaName as string}>{a.areaName}</SelectItem>
                            ))}
                          </SelectContent>

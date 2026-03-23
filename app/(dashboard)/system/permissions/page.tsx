@@ -1,8 +1,8 @@
-"use client"
+﻿"use client"
 
 import { useState } from "react"
-import { AppLayout } from "@/components/oee/app-layout"
-import { SystemLayout } from "@/components/oee/system-layout"
+import { AppLayout } from "@/components/layout/app-layout"
+import { SystemLayout } from "@/components/layout/system-layout"
 import { Shield, Check, X, Users, FileText, Settings, BarChart3, Play } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
