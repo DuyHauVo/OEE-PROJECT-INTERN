@@ -99,65 +99,42 @@ export default function DashboardPage() {
 
   // --------- Build machine cards logic (merged from existing) ---------
   const machines: OEEMachine[] = useMemo(() => {
-    return devices.map(d => {
-      // Tìm nhiệm vụ mới nhất cho thiết bị này
-      const task = tasks.filter(t => t.key === d.key).sort((a, b) => 
-        new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
-      )[0]
+    const usedDeviceKeys = new Set<string>()
+    const cards: OEEMachine[] = []
 
-      // Tìm dữ liệu real-time từ dashboardStats (ThingsBoard)
-      const tbStat = dashboardStats.find(s => s.key === d.key)
+    // 1. Process all tasks found in the system
+    tasks.forEach(task => {
+      const device = devices.find(d => d.key === task.key)
+      if (!device && !task.key) return 
+      
+      // Enrich with Real-time statistics from ThingsBoard/Controller stats
+      const tbStat = dashboardStats.find(s => s.jobId === task.jobId || (s.key === task.key && s.jobId === task.jobId))
 
       const wsEntry = Object.values(statusMap).find(
-        s => s.key === d.key || s.deviceName === d.deviceName
+        s => s.key === task.key || s.deviceName === task.deviceName
       )
 
-      let fallbackStatus = 'Offline'
-      let forceRun = false
-      if (task) {
-        const hasInProgress = (task.shifts || []).some(s => {
-          const st = s.status?.toLowerCase() || ''
-          return st.includes('chạy') || st.includes('đang') || st.includes('thực hiện') || st === 'in-progress'
-        })
-        const hasCompleted = (task.shifts || []).some(s => s.status?.toLowerCase().includes('hoàn') || s.status?.toLowerCase() === 'completed')
-        
-        if (hasInProgress) {
-          fallbackStatus = 'Chạy'
-          forceRun = true 
-        }
-        else if (hasCompleted) fallbackStatus = 'Chờ'
-        else fallbackStatus = 'Chờ'
-      }
-
-      let rawStatus = wsEntry?.status || fallbackStatus
-      if (forceRun) {
-        rawStatus = 'Chạy'
-      } else if (!wsEntry?.status || wsEntry?.status?.toLowerCase() === 'offline') {
-        rawStatus = fallbackStatus
-      }
-
+      const rawStatus = task.status || wsEntry?.status || 'Chờ'
       const status = normalizeStatus(rawStatus)
       
-      // Ưu tiên: tbStat (Real-time từ TB) > wsEntry (WebSocket) > task (Database)
-      const actualQty = tbStat?.realTimeQty ?? (wsEntry?.actualQty ?? (task?.actualQuantity || 0))
-      
-      const targetQty = task?.targetQuantity || 0
-      const ngQty = 0 
+      const targetQty = task.targetQuantity || 0
+      const actualQty = tbStat?.realTimeQty ?? (task.actualQuantity || 0)
+      const ngQty = task.ngQuantity || 0
 
-      const qRate = actualQty > 0 ? ((actualQty - ngQty) / actualQty) * 100 : 100
+      const qRate = actualQty > 0 ? (Math.max(0, actualQty - ngQty) / actualQty) * 100 : 100
       const aRate = status === 'Chạy' ? 85.5 : (status === 'Offline' ? 0 : 50.2) 
       const pRate = (actualQty > 0 && targetQty > 0) ? Math.min(100, (actualQty / targetQty) * 100) : 0
       const oee = (aRate * pRate * qRate) / 10000
 
-      return {
-        id: d._id,
-        key: d.key,
-        name: d.deviceName,
-        area: d.areaName,
-        model: d.model,
+      cards.push({
+        id: task._id || task.id, // Use task ID as card ID for uniqueness if multiple per device
+        key: task.key,
+        name: device?.deviceName || task.deviceName || "Thiết bị lạ",
+        area: device?.areaName || "N/A",
+        model: device?.model || "Standard",
         status,
-        jobId: task?.jobId,
-        productCode: task?.productId,
+        jobId: task.jobId,
+        productCode: task.productId,
         targetQty,
         actualQty,
         ngQty,
@@ -165,16 +142,44 @@ export default function DashboardPage() {
         p: pRate,
         q: qRate,
         oee: oee,
-        shiftTime: task?.shifts?.[0]?.shiftName || "08:00 - 17:20"
+        shiftTime: task.shifts?.[0]?.shiftName || "---"
+      })
+
+      if (task.key) usedDeviceKeys.add(task.key)
+    })
+
+    // 2. Add devices that don't have any active/recent task
+    devices.forEach(d => {
+      if (!usedDeviceKeys.has(d.key)) {
+        cards.push({
+          id: d._id,
+          key: d.key,
+          name: d.deviceName,
+          area: d.areaName,
+          model: d.model,
+          status: 'Offline',
+          jobId: undefined,
+          productCode: undefined,
+          targetQty: 0,
+          actualQty: 0,
+          ngQty: 0,
+          a: 0,
+          p: 0,
+          q: 100,
+          oee: 0,
+          shiftTime: "---"
+        })
       }
     })
+
+    return cards
   }, [devices, tasks, statusMap, dashboardStats])
 
   function normalizeStatus(raw: string | undefined): OEEMachine['status'] {
     if (!raw) return 'Offline'
     const r = raw.toLowerCase()
-    if (r.includes('chạy') || r.includes('run') || r.includes('đang') || r.includes('thực hiện')) return 'Chạy'
-    if (r.includes('dừng') || r.includes('error') || r.includes('stop') || r.includes('fault')) return 'Dừng'
+    if (r.includes('chạy') || r.includes('run') || r.includes('đang') || r.includes('thực hiện') || r.includes('in-progress') || r.includes('active')) return 'Chạy'
+    if (r.includes('dừng') || r.includes('error') || r.includes('stop') || r.includes('fault') || r.includes('paused')) return 'Dừng'
     if (r.includes('chờ') || r.includes('idle') || r.includes('wait') || r.includes('pending') || r.includes('hoàn')) return 'Chờ'
     return 'Offline'
   }
@@ -188,9 +193,13 @@ export default function DashboardPage() {
   const sorted = [...filtered].sort((a, b) => {
     if (sortBy === 'oee') return b.oee - a.oee
     if (sortBy === 'status') {
-      const order: Record<string, number> = { 'Chạy': 0, 'Chờ': 1, 'Dừng': 2, 'Offline': 3 }
+      const order: Record<string, number> = { 'Chạy': 0, 'Dừng': 1, 'Chờ': 2, 'Offline': 3 }
       return (order[a.status] ?? 3) - (order[b.status] ?? 3)
     }
+    // Default sort: Running first, then by name
+    const order: Record<string, number> = { 'Chạy': 0, 'Dừng': 1, 'Chờ': 2, 'Offline': 3 }
+    const statusDiff = (order[a.status] ?? 3) - (order[b.status] ?? 3)
+    if (statusDiff !== 0) return statusDiff
     return a.name.localeCompare(b.name)
   })
 
@@ -440,7 +449,12 @@ export default function DashboardPage() {
                     <div className="p-5 mt-2 flex items-center justify-between border-t border-slate-50 bg-slate-50/50">
                       <div>
                         <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.15em] mb-0.5">Nhiệm vụ</p>
-                        <p className="text-xs font-bold text-slate-900 font-mono">{machine.jobId || "---"}</p>
+                        <p className={cn(
+                          "text-xs font-bold font-mono px-2 py-0.5 rounded",
+                          machine.status === 'Chạy' ? "bg-green-100 text-green-700" : "text-slate-900"
+                        )}>
+                          {machine.jobId || "---"}
+                        </p>
                       </div>
                       <div className="text-right">
                         <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.15em] mb-0.5">Sản lượng</p>

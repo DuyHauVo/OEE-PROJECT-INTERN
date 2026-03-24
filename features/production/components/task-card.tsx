@@ -28,15 +28,15 @@ const getStatusStyles = (status: string) => {
       }
     case "in-progress":
       return {
-        container: "bg-blue-50 border-l-4 border-blue-500 hover:shadow-md",
-        indicator: "text-blue-600",
-        badge: "bg-blue-100 text-blue-800",
-      }
-    case "pending":
-      return {
         container: "bg-amber-50 border-l-4 border-amber-500 hover:shadow-md",
         indicator: "text-amber-600",
         badge: "bg-amber-100 text-amber-800",
+      }
+    case "pending":
+      return {
+        container: "bg-red-50 border-l-4 border-red-500 hover:shadow-md",
+        indicator: "text-red-600",
+        badge: "bg-red-100 text-red-800",
       }
     default:
       return {
@@ -106,11 +106,12 @@ export function TaskCard({
         <span className={cn("px-1.5 py-0.5 rounded text-xs font-medium", styles.badge)}>
           KH {targetQty.toLocaleString()}
         </span>
-        {completedQty !== undefined && (
+        {status === "completed" && completedQty !== undefined && (
           <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
             HT {completedQty.toLocaleString()}
           </span>
         )}
+
       </div>
     </div>
   )

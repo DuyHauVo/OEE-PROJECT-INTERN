@@ -16,9 +16,13 @@ import { Badge } from "@/components/ui/badge"
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Checkbox } from "@/components/ui/checkbox"
+import { cn } from "@/lib/utils"
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,7 +33,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Pencil, Trash2, Plus, Loader2, RefreshCw, ClipboardList, Search, X } from "lucide-react"
+import { Pencil, Trash2, Plus, Loader2, RefreshCw, ClipboardList, Search, X, Copy } from "lucide-react"
 import { format } from "date-fns"
 import { Device, ProductionTask, Product } from "@/lib/types"
 import { useDevices } from "@/features/device/hooks/useDevices"
@@ -114,6 +118,9 @@ export default function ProductionAssignmentPage() {
   const [searchJob, setSearchJob] = useState("")
   const [filterDeviceId, setFilterDeviceId] = useState("all")
   const [filterStatus, setFilterStatus] = useState("all")
+  const [filterStartDate, setFilterStartDate] = useState("")
+  const [filterEndDate, setFilterEndDate] = useState("")
+
 
   // Add dialog
   const [addOpen, setAddOpen] = useState(false)
@@ -124,8 +131,19 @@ export default function ProductionAssignmentPage() {
   const [editOpen, setEditOpen] = useState(false)
   const [editForm, setEditForm] = useState<FormData>(emptyForm())
 
+  // Duplicate dialog state (Advanced Port)
+  const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false)
+  const [duplicateSource, setDuplicateSource] = useState<ProductionTask | null>(null)
+  const [duplicateMode, setDuplicateMode] = useState<"multi-machine" | "multi-day" | null>(null)
+  const [selectedMachines, setSelectedMachines] = useState<string[]>([])
+  const [outputPerMachine, setOutputPerMachine] = useState("")
+  const [duplicateDateRange, setDuplicateDateRange] = useState({ from: format(new Date(), "yyyy-MM-dd"), to: format(new Date(), "yyyy-MM-dd") })
+  const [duplicateCycle, setDuplicateCycle] = useState("daily")
+  const [outputPerDay, setOutputPerDay] = useState("")
+
   // Delete confirm
   const [deleteId, setDeleteId] = useState<string | null>(null)
+
 
   // ---- Auto-generate Job ID ----
   const generateJobId = useCallback((existingTasks: ProductionTask[]) => {
@@ -134,11 +152,22 @@ export default function ProductionAssignmentPage() {
     const prefix = `JOB${yymmdd}`
     const nums = existingTasks
       .filter(t => t.jobId?.startsWith(prefix))
-      .map(t => parseInt((t.jobId || "").slice(-3)))
+      .map(t => {
+        const suffix = (t.jobId || "").slice(-3)
+        return parseInt(suffix)
+      })
       .filter(n => !isNaN(n))
     const max = nums.length > 0 ? Math.max(...nums) : 0
     return `${prefix}${String(max + 1).padStart(3, "0")}`
   }, [])
+
+  // ---- Auto-fill on load ----
+  useEffect(() => {
+    if (tasks.length > 0 && !form.jobId) {
+      setForm(f => ({ ...f, jobId: generateJobId(tasks) }))
+    }
+  }, [tasks, generateJobId]) // Removed form.jobId to prevent loop, but check empty inside
+
 
   // ---- Open Add ----
   const handleOpenAdd = () => {
@@ -241,8 +270,146 @@ export default function ProductionAssignmentPage() {
     }
   }
 
-  // ---- Delete ----
+  // ---- Duplicate ----
+  const handleOpenDuplicate = (task: ProductionTask) => {
+    console.log("DEBUG: handleOpenDuplicate called with task:", task)
+    setDuplicateSource(task)
+    setDuplicateMode(null)
+    setSelectedMachines([])
+    setOutputPerMachine(String(task.targetQuantity || ""))
+    setDuplicateDateRange({ 
+      from: (task as any).startDate || format(new Date(), "yyyy-MM-dd"), 
+      to: (task as any).endDate || format(new Date(), "yyyy-MM-dd") 
+    })
+    setDuplicateCycle("daily")
+    setOutputPerDay(String(task.targetQuantity || ""))
+    setDuplicateDialogOpen(true)
+    toast.info("Đang mở popup sao chép...")
+  }
+
+  // ---- Open Duplicate from Top Form ----
+  const handleOpenDuplicateFromForm = () => {
+    if (!form.key) {
+      toast.error("Vui lòng chọn thiết bị trong form trước!")
+      return
+    }
+    const virtualTask: ProductionTask = {
+      date: form.startDate || format(new Date(), "yyyy-MM-dd"),
+      key: form.key,
+      jobId: form.jobId || "New Task",
+      productId: form.productId,
+      productName: form.productName,
+      process: form.process,
+      targetQuantity: form.targetQuantity,
+      standardTime: Number(form.standardTime || 0),
+      notes: form.notes,
+      deviceName: "",
+      shifts: [],
+    }
+
+    handleOpenDuplicate(virtualTask)
+  }
+
+
+  const handleConfirmDuplicate = async () => {
+    if (!duplicateSource || !duplicateMode) return
+
+    const newAssignments: any[] = []
+    let currentTasksForId = [...tasks]
+
+    try {
+      if (duplicateMode === "multi-machine") {
+        if (selectedMachines.length === 0) {
+          toast.error("Vui lòng chọn ít nhất 1 máy")
+          return
+        }
+
+        for (const machineKey of selectedMachines) {
+          const device = devices.find(d => d.key === machineKey)
+          const nextJobId = generateJobId(currentTasksForId)
+          
+          const payload = {
+            date: duplicateSource.date,
+            startDate: (duplicateSource as any).startDate || duplicateSource.date,
+            endDate: (duplicateSource as any).endDate || duplicateSource.date,
+            key: machineKey,
+            deviceName: device?.deviceName || "N/A",
+            jobId: nextJobId,
+            productId: duplicateSource.productId,
+            productName: duplicateSource.productName,
+            targetQuantity: Number(outputPerMachine || duplicateSource.targetQuantity || 0),
+            standardTime: Number(duplicateSource.standardTime || 0),
+            notes: duplicateSource.notes,
+            priority: duplicateSource.priority || "medium",
+            process: duplicateSource.process,
+            status: "pending",
+            shifts: [{
+              shiftName: "Default",
+              status: "Pending",
+              employeeName: [],
+            }],
+          }
+
+          const created = await createMutation.mutateAsync(payload)
+          currentTasksForId.push(created)
+        }
+      } else if (duplicateMode === "multi-day") {
+        const start = new Date(duplicateDateRange.from)
+        const end = new Date(duplicateDateRange.to)
+        if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) {
+          toast.error("Khoảng thời gian không hợp lệ")
+          return
+        }
+
+        let curr = new Date(start)
+        const device = devices.find(d => d.key === duplicateSource.key)
+
+        while (curr <= end) {
+          const dateStr = format(curr, "yyyy-MM-dd")
+          const nextJobId = generateJobId(currentTasksForId)
+
+          const payload = {
+            date: dateStr,
+            startDate: dateStr,
+            endDate: dateStr,
+            key: duplicateSource.key,
+            deviceName: device?.deviceName || "N/A",
+            jobId: nextJobId,
+            productId: duplicateSource.productId,
+            productName: duplicateSource.productName,
+            targetQuantity: Number(outputPerDay || duplicateSource.targetQuantity || 0),
+            standardTime: Number(duplicateSource.standardTime || 0),
+            notes: duplicateSource.notes,
+            priority: duplicateSource.priority || "medium",
+            process: duplicateSource.process,
+            status: "pending",
+            shifts: [{
+              shiftName: "Default",
+              status: "Pending",
+              employeeName: [],
+            }],
+          }
+
+          const created = await createMutation.mutateAsync(payload)
+          currentTasksForId.push(created)
+
+          // Advance
+          if (duplicateCycle === "daily") curr.setDate(curr.getDate() + 1)
+          else if (duplicateCycle === "weekly") curr.setDate(curr.getDate() + 7)
+          else if (duplicateCycle === "monthly") curr.setMonth(curr.getMonth() + 1)
+        }
+      }
+
+      toast.success(`Đã sao chép thành công!`)
+      setDuplicateDialogOpen(false)
+      refetch()
+    } catch (err: any) {
+      toast.error("Lỗi khi sao chép: " + err.message)
+    }
+  }
+
   const handleDelete = async () => {
+
     if (!deleteId) return
     try {
       await deleteMutation.mutateAsync(deleteId)
@@ -262,7 +429,13 @@ export default function ProductionAssignmentPage() {
       const map: Record<string, string> = { pending: "Chờ thực hiện", "in-progress": "Đang thực hiện", paused: "Tạm dừng", completed: "Hoàn thành" }
       if (filterStatus !== map[st]) return false
     }
+    // Date range filter
+    const taskDate = t.date // YYYY-MM-DD
+    if (filterStartDate && taskDate < filterStartDate) return false
+    if (filterEndDate && taskDate > filterEndDate) return false
+
     return true
+
   })
 
   // ---- Form helper for product select ----
@@ -400,11 +573,20 @@ export default function ProductionAssignmentPage() {
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               onClick={() => {
                 setForm(f => ({ ...f, jobId: generateJobId(tasks) }))
                 toast.success("Đã sinh Mã nhiệm vụ mới")
               }}
+              className="h-10 px-5 text-slate-500 hover:text-slate-700"
+            >
+              Sinh mã
+            </Button>
+            <Button
+
+              type="button"
+              variant="outline"
+              onClick={handleOpenDuplicateFromForm}
               className="h-10 px-5 font-semibold text-slate-700 border-slate-300 shadow-sm"
             >
               <ClipboardList className="w-4 h-4 mr-2" />
@@ -456,11 +638,42 @@ export default function ProductionAssignmentPage() {
               <SelectItem value="Hoàn thành">Hoàn thành</SelectItem>
             </SelectContent>
           </Select>
-          {(searchJob || filterDeviceId !== "all" || filterStatus !== "all") && (
-            <Button variant="ghost" size="sm" className="h-9 px-2 text-slate-500" onClick={() => { setSearchJob(""); setFilterDeviceId("all"); setFilterStatus("all") }}>
+
+          <div className="flex items-center gap-2 border rounded-md px-2 h-9 bg-white">
+            <span className="text-[10px] uppercase font-bold text-slate-400">Từ</span>
+            <input 
+              type="date" 
+              className="outline-none text-sm bg-transparent" 
+              value={filterStartDate} 
+              onChange={e => setFilterStartDate(e.target.value)} 
+            />
+            <span className="text-slate-300 mx-1">|</span>
+            <span className="text-[10px] uppercase font-bold text-slate-400">Đến</span>
+            <input 
+              type="date" 
+              className="outline-none text-sm bg-transparent" 
+              value={filterEndDate} 
+              onChange={e => setFilterEndDate(e.target.value)} 
+            />
+          </div>
+
+          {(searchJob || filterDeviceId !== "all" || filterStatus !== "all" || filterStartDate || filterEndDate) && (
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              className="h-9 px-2 text-slate-500 hover:text-red-600" 
+              onClick={() => { 
+                setSearchJob(""); 
+                setFilterDeviceId("all"); 
+                setFilterStatus("all");
+                setFilterStartDate("");
+                setFilterEndDate("");
+              }}
+            >
               <X className="h-4 w-4 mr-1" /> Xóa lọc
             </Button>
           )}
+
         </div>
 
         {/* ── Table ── */}
@@ -528,6 +741,15 @@ export default function ProductionAssignmentPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title="Duplicate"
+                            className="h-8 w-8 hover:bg-slate-100 text-slate-500"
+                            onClick={() => handleOpenDuplicate(task)}
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </Button>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -613,7 +835,185 @@ export default function ProductionAssignmentPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Duplicate Dialog (Exact Design Port) */}
+      <Dialog open={duplicateDialogOpen} onOpenChange={setDuplicateDialogOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Copy className="h-5 w-5 text-primary" />
+              Sao chép Phân công Sản xuất
+            </DialogTitle>
+            <DialogDescription>
+              Chọn chế độ sao chép nhiệm vụ và cung cấp thông tin cần thiết
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            {/* Option 1: Multiple machines for 1 task */}
+            <div 
+              className={cn(
+                "p-4 border-2 rounded-lg cursor-pointer transition-colors",
+                duplicateMode === "multi-machine" 
+                  ? "border-primary bg-primary/5" 
+                  : "border-border hover:border-muted-foreground/30"
+              )}
+              onClick={() => setDuplicateMode("multi-machine")}
+            >
+              <div className="flex items-start gap-3">
+                <div className={cn(
+                  "w-5 h-5 rounded-full border-2 flex items-center justify-center mt-0.5",
+                  duplicateMode === "multi-machine" ? "border-primary" : "border-muted-foreground/50"
+                )}>
+                  {duplicateMode === "multi-machine" && (
+                    <div className="w-2.5 h-2.5 rounded-full bg-primary" />
+                  )}
+                </div>
+                <div>
+                  <div className="font-medium text-sm text-foreground">Nhiều máy cùng làm 1 nhiệm vụ</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">
+                    Phân công cùng 1 nhiệm vụ cho nhiều thiết bị.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Option 2: 1 machine for multiple days */}
+            <div 
+              className={cn(
+                "p-4 border-2 rounded-lg cursor-pointer transition-colors",
+                duplicateMode === "multi-day" 
+                  ? "border-primary bg-primary/5" 
+                  : "border-border hover:border-muted-foreground/30"
+              )}
+              onClick={() => setDuplicateMode("multi-day")}
+            >
+              <div className="flex items-start gap-3">
+                <div className={cn(
+                  "w-5 h-5 rounded-full border-2 flex items-center justify-center mt-0.5",
+                  duplicateMode === "multi-day" ? "border-primary" : "border-muted-foreground/50"
+                )}>
+                  {duplicateMode === "multi-day" && (
+                    <div className="w-2.5 h-2.5 rounded-full bg-primary" />
+                  )}
+                </div>
+                <div>
+                  <div className="font-medium text-sm text-foreground">1 máy làm nhiều ngày khác nhau</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">
+                    Tạo kế hoạch cho cùng thiết bị trong nhiều khoảng thời gian.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Multi-machine form fields */}
+          {duplicateMode === "multi-machine" && (
+            <div className="space-y-4 pt-4 border-t border-border">
+              <div>
+                <Label className="text-sm font-medium">Chọn các máy:</Label>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {devices.map(device => (
+                    <label 
+                      key={device.key} 
+                      className={cn(
+                        "flex items-center gap-2 px-3 py-2 border rounded-lg cursor-pointer text-sm transition-colors",
+                        selectedMachines.includes(device.key) 
+                          ? "border-primary bg-primary/5 text-primary" 
+                          : "border-border hover:bg-accent text-muted-foreground"
+                      )}
+                    >
+                      <Checkbox
+                        checked={selectedMachines.includes(device.key)}
+                        onCheckedChange={(checked) => {
+                          if (checked) {
+                            setSelectedMachines(prev => [...prev, device.key])
+                          } else {
+                            setSelectedMachines(prev => prev.filter(id => id !== device.key))
+                          }
+                        }}
+                      />
+                      <span>{device.deviceName}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <Label className="text-sm font-medium">Sản lượng mỗi máy:</Label>
+                <Input
+                  type="number"
+                  placeholder="Để trống = giữ nguyên"
+                  value={outputPerMachine}
+                  onChange={(e) => setOutputPerMachine(e.target.value)}
+                  className="mt-1.5"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Multi-day form fields */}
+          {duplicateMode === "multi-day" && (
+            <div className="space-y-4 pt-4 border-t border-border">
+              <div>
+                <Label className="text-sm font-medium">Khoảng thời gian:</Label>
+                <div className="grid grid-cols-2 gap-3 mt-1.5">
+                  <Input
+                    type="date"
+                    value={duplicateDateRange.from}
+                    onChange={(e) => setDuplicateDateRange(prev => ({ ...prev, from: e.target.value }))}
+                  />
+                  <Input
+                    type="date"
+                    value={duplicateDateRange.to}
+                    onChange={(e) => setDuplicateDateRange(prev => ({ ...prev, to: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-sm font-medium">Chu kỳ:</Label>
+                  <Select value={duplicateCycle} onValueChange={setDuplicateCycle}>
+                    <SelectTrigger className="mt-1.5">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="daily">Hàng ngày</SelectItem>
+                      <SelectItem value="weekly">Hàng tuần</SelectItem>
+                      <SelectItem value="monthly">Hàng tháng</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Sản lượng mỗi ngày:</Label>
+                  <Input
+                    type="number"
+                    value={outputPerDay}
+                    onChange={(e) => setOutputPerDay(e.target.value)}
+                    className="mt-1.5"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-4">
+            <Button variant="outline" onClick={() => setDuplicateDialogOpen(false)}>
+              Hủy
+            </Button>
+            <Button 
+              className="bg-primary hover:bg-primary/90 text-primary-foreground min-w-[140px]"
+              disabled={submitting || !duplicateMode || (duplicateMode === "multi-machine" && selectedMachines.length === 0)}
+              onClick={handleConfirmDuplicate}
+            >
+              {submitting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Copy className="w-4 h-4 mr-2" />}
+              Xác nhận Sao chép
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
     </AppLayout>
+
   )
 }
 
