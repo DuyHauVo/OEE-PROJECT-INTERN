@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { AppLayout } from "@/components/oee/app-layout"
+import { AppLayout } from "@/components/layout/app-layout"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -38,7 +38,9 @@ import { useProducts } from "@/features/master-data/hooks/useMasterData"
 import { toast } from "sonner"
 
 // ---- Status helpers ----
-function getTaskStatus(task: ProductionTask): "pending" | "in-progress" | "completed" {
+function getTaskStatus(task: ProductionTask): "pending" | "in-progress" | "completed" | "paused" {
+  if ((task as any).status) return (task as any).status as any
+
   const allShifts = task?.shifts || []
   if (allShifts.length === 0) return "pending"
   const statuses = allShifts.map(s => {
@@ -55,6 +57,7 @@ function getTaskStatus(task: ProductionTask): "pending" | "in-progress" | "compl
 const STATUS_CONFIG = {
   pending: { label: "Chờ thực hiện", class: "bg-amber-50 text-amber-700 border-amber-200" },
   "in-progress": { label: "Đang thực hiện", class: "bg-blue-50 text-blue-700 border-blue-200" },
+  paused: { label: "Tạm dừng", class: "bg-orange-50 text-orange-700 border-orange-200" },
   completed: { label: "Hoàn thành", class: "bg-green-50 text-green-700 border-green-200" },
 }
 
@@ -97,7 +100,8 @@ function formStatusToShift(status: string) {
 export default function ProductionAssignmentPage() {
   // React Query Hooks
   const { data: devices = [] } = useDevices()
-  const { data: tasks = [], isLoading: loading } = useProductionTasks()
+  const { data: tasks = [], isLoading: loading, refetch } = useProductionTasks()
+  console.log("DEBUG: Production Tasks Data from API:", tasks);
   const { data: products = [] } = useProducts()
 
   const createMutation = useCreateTask()
@@ -165,6 +169,7 @@ export default function ProductionAssignmentPage() {
         notes: form.notes,
         priority: "medium",
         process: form.process,
+        status: form.status === "Hoàn thành" ? "completed" : form.status === "Đang thực hiện" ? "in-progress" : "pending",
         shifts: [{
           shiftName: "Default",
           status: formStatusToShift(form.status),
@@ -182,7 +187,7 @@ export default function ProductionAssignmentPage() {
   const handleOpenEdit = (task: ProductionTask) => {
     setEditTask(task)
     const st = getTaskStatus(task)
-    const statusLbl = st === "completed" ? "Hoàn thành" : st === "in-progress" ? "Đang thực hiện" : "Chờ thực hiện"
+    const statusLbl = st === "completed" ? "Hoàn thành" : st === "in-progress" ? "Đang thực hiện" : st === "paused" ? "Tạm dừng" : "Chờ thực hiện"
     setEditForm({
       jobId: task.jobId || "",
       key: task.key,
@@ -221,6 +226,7 @@ export default function ProductionAssignmentPage() {
           notes: editForm.notes,
           priority: "medium",
           process: editForm.process,
+          status: editForm.status === "Hoàn thành" ? "completed" : editForm.status === "Đang thực hiện" ? "in-progress" : "pending",
           shifts: [{
             shiftName: "Default",
             status: formStatusToShift(editForm.status),
@@ -253,7 +259,7 @@ export default function ProductionAssignmentPage() {
     if (filterDeviceId !== "all" && t.key !== filterDeviceId) return false
     if (filterStatus !== "all") {
       const st = getTaskStatus(t)
-      const map: Record<string, string> = { pending: "Chờ thực hiện", "in-progress": "Đang thực hiện", completed: "Hoàn thành" }
+      const map: Record<string, string> = { pending: "Chờ thực hiện", "in-progress": "Đang thực hiện", paused: "Tạm dừng", completed: "Hoàn thành" }
       if (filterStatus !== map[st]) return false
     }
     return true
@@ -446,6 +452,7 @@ export default function ProductionAssignmentPage() {
               <SelectItem value="all">Tất cả trạng thái</SelectItem>
               <SelectItem value="Chờ thực hiện">Chờ thực hiện</SelectItem>
               <SelectItem value="Đang thực hiện">Đang thực hiện</SelectItem>
+              <SelectItem value="Tạm dừng">Tạm dừng</SelectItem>
               <SelectItem value="Hoàn thành">Hoàn thành</SelectItem>
             </SelectContent>
           </Select>
@@ -773,6 +780,7 @@ function AssignmentDialog({
               <SelectContent>
                 <SelectItem value="Chờ thực hiện">Chờ thực hiện</SelectItem>
                 <SelectItem value="Đang thực hiện">Đang thực hiện</SelectItem>
+                <SelectItem value="Tạm dừng">Tạm dừng</SelectItem>
                 <SelectItem value="Hoàn thành">Hoàn thành</SelectItem>
               </SelectContent>
             </Select>

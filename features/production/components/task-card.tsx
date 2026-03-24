@@ -22,21 +22,21 @@ const getStatusStyles = (status: string) => {
   switch (status) {
     case "completed":
       return {
-        container: "bg-green-50 border-l-4 border-green-500 hover:shadow-md",
-        indicator: "text-green-600",
-        badge: "bg-green-100 text-green-800",
+        container: "bg-emerald-50 border-l-4 border-emerald-500 hover:shadow-md",
+        indicator: "text-emerald-600",
+        badge: "bg-emerald-100 text-emerald-800",
       }
     case "in-progress":
+      return {
+        container: "bg-blue-50 border-l-4 border-blue-500 hover:shadow-md",
+        indicator: "text-blue-600",
+        badge: "bg-blue-100 text-blue-800",
+      }
+    case "pending":
       return {
         container: "bg-amber-50 border-l-4 border-amber-500 hover:shadow-md",
         indicator: "text-amber-600",
         badge: "bg-amber-100 text-amber-800",
-      }
-    case "pending":
-      return {
-        container: "bg-red-50 border-l-4 border-red-500 hover:shadow-md",
-        indicator: "text-red-600",
-        badge: "bg-red-100 text-red-800",
       }
     default:
       return {
@@ -89,7 +89,6 @@ export function TaskCard({
         isDragOver && "ring-2 ring-offset-2 ring-blue-400"
       )}
     >
-      {/* Header with Job ID and Icons */}
       <div className="flex items-center gap-1 mb-2 justify-between">
         <div className="flex items-center gap-1">
           <GripVertical className="h-3 w-3 opacity-40 group-hover:opacity-100 transition-opacity cursor-grab" />
@@ -99,12 +98,10 @@ export function TaskCard({
         <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />
       </div>
 
-      {/* Product Code and Process */}
       <div className="text-xs opacity-80 mb-2 text-slate-700">
         {productCode} - {process}
       </div>
 
-      {/* Target and Completed Quantities */}
       <div className="flex items-center gap-2">
         <span className={cn("px-1.5 py-0.5 rounded text-xs font-medium", styles.badge)}>
           KH {targetQty.toLocaleString()}

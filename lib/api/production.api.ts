@@ -7,7 +7,13 @@ export const productionApi = {
   // Tasks
   getTasks: (params?: any) => 
     apiClient.get<ProductionTask[]>('/productiontask', { params }).then(res => res.data),
-  
+
+  getDashboardStats: () =>
+    apiClient.get<any[]>('/productiontask/dashboard-stats').then(res => res.data),
+    
+  getTaskById: (id: string) => 
+    apiClient.get<ProductionTask>(`/productiontask/${id}`).then(res => res.data),
+
   createTask: (dto: Partial<ProductionTask>) => 
     apiClient.post<ProductionTask>('/productiontask', dto).then(res => res.data),
   
@@ -16,6 +22,12 @@ export const productionApi = {
   
   deleteTask: (id: string) => 
     apiClient.delete(`/productiontask/${id}`),
+
+  pauseTask: (id: string, data: { reason: string; note: string }) =>
+    apiClient.post<ProductionTask>(`/productiontask/${id}/pause`, data).then(res => res.data),
+
+  resumeTask: (id: string) =>
+    apiClient.post<ProductionTask>(`/productiontask/${id}/resume`).then(res => res.data),
 
   // Shifts
   getShifts: () => 

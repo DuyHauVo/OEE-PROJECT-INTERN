@@ -1,8 +1,8 @@
-"use client"
+﻿"use client"
 
 import { useState } from "react"
-import { AppLayout } from "@/components/oee/app-layout"
-import { SystemLayout } from "@/components/oee/system-layout"
+import { AppLayout } from "@/components/layout/app-layout"
+import { SystemLayout } from "@/components/layout/system-layout"
 import { Settings, Building, Globe, Bell, Database, Shield, Palette, Clock, Save } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"

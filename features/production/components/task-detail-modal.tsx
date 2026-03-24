@@ -51,9 +51,7 @@ export function TaskDetailModal({
         </DialogHeader>
 
         <div className="space-y-6 py-4">
-          {/* Main Info Grid */}
           <div className="grid grid-cols-2 gap-6">
-            {/* Left Column */}
             <div className="space-y-4">
               <div>
                 <label className="text-xs font-semibold text-slate-600 uppercase">
@@ -93,7 +91,6 @@ export function TaskDetailModal({
               </div>
             </div>
 
-            {/* Right Column */}
             <div className="space-y-4">
               <div>
                 <label className="text-xs font-semibold text-slate-600 uppercase">

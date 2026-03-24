@@ -1,7 +1,7 @@
-'use client'
+﻿'use client'
 
 import { useContext } from 'react'
-import { TasksContext, TasksContextType } from '@/contexts/tasks-context'
+import { TasksContext, TasksContextType } from '@/features/production/hooks/tasks-context'
 
 export function useTasksContext(): TasksContextType {
   const context = useContext(TasksContext)

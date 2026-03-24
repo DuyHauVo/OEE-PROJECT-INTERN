@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useState, useCallback, ReactNode } from 'react'
+import React, { createContext, useState, useCallback, ReactNode, useContext } from 'react'
 import { ProductionAssignment } from '@/lib/types'
 import { productionAssignments as initialAssignments } from '@/lib/mock-data'
 
@@ -78,7 +78,6 @@ export function TasksProvider({ children }: TasksProviderProps) {
 
   const deleteTask = useCallback((id: string) => {
     setTasks((prev) => prev.filter((task) => task.id !== id))
-    // Also remove production data for this task
     setProductionData((prev) => {
       const newData = new Map(prev)
       newData.delete(id)
@@ -128,4 +127,12 @@ export function TasksProvider({ children }: TasksProviderProps) {
   }
 
   return <TasksContext.Provider value={value}>{children}</TasksContext.Provider>
+}
+
+export function useTasksContext(): TasksContextType {
+  const context = useContext(TasksContext)
+  if (context === undefined) {
+    throw new Error('useTasksContext must be used within a TasksProvider')
+  }
+  return context
 }

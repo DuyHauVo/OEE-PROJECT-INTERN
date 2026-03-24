@@ -85,24 +85,17 @@ export function JobDetailModal({
         </DialogHeader>
 
         <div className="space-y-6">
-          {/* 2-Column Grid for Job Details */}
           <div>
             <h3 className="text-sm font-semibold text-muted-foreground mb-4 uppercase tracking-wide">
               Thông tin công việc
             </h3>
             <div className="grid grid-cols-2 gap-6">
-              {/* Left Column */}
               <div className="space-y-4">
                 <InfoItem label="Mã nhiệm vụ (Job ID)" value={task.jobId} />
-                <InfoItem
-                  label="Thiết bị"
-                  value={task.equipmentName || task.equipment || "—"}
-                />
+                <InfoItem label="Thiết bị" value={task.equipmentName || task.equipment || "—"} />
                 <InfoItem label="Công đoạn" value={task.process} />
                 <InfoItem label="Ngày bắt đầu" value={task.startDate || "—"} />
               </div>
-
-              {/* Right Column */}
               <div className="space-y-4">
                 <InfoItem
                   label="Trạng thái"
@@ -119,7 +112,6 @@ export function JobDetailModal({
             </div>
           </div>
 
-          {/* Output Information Card */}
           <div>
             <h3 className="text-sm font-semibold text-muted-foreground mb-4 uppercase tracking-wide">
               Thông tin sản lượng

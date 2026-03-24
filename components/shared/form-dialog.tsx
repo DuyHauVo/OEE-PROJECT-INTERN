@@ -74,7 +74,6 @@ export function FormDialog<T>({
       if (initialData) {
         dataToSet = initialData as Record<string, unknown>
       } else {
-        // Reset form with default values
         dataToSet = {}
         fields.forEach(field => {
           if (field.type === "select" && field.options?.length) {

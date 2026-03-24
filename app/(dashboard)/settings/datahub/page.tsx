@@ -1,7 +1,7 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { AppLayout } from "@/components/oee/app-layout"
+import { AppLayout } from "@/components/layout/app-layout"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"

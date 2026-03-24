@@ -34,7 +34,6 @@ interface KPIStats {
 }
 
 export function KPISummary({ machines }: KPISummaryProps) {
-  // Calculate statistics from all machines and their tasks
   const stats = useMemo<KPIStats>(() => {
     let total = 0
     let completed = 0
@@ -69,7 +68,6 @@ export function KPISummary({ machines }: KPISummaryProps) {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
-      {/* Total Tasks Card */}
       <Card className="p-4 bg-gradient-to-br from-slate-50 to-slate-100 border-slate-200">
         <div className="flex items-center justify-between">
           <div className="flex-1">
@@ -85,7 +83,6 @@ export function KPISummary({ machines }: KPISummaryProps) {
         </div>
       </Card>
 
-      {/* Completed Tasks Card */}
       <Card className="p-4 bg-gradient-to-br from-green-50 to-green-100 border-green-200">
         <div className="flex items-center justify-between">
           <div className="flex-1">
@@ -101,7 +98,6 @@ export function KPISummary({ machines }: KPISummaryProps) {
         </div>
       </Card>
 
-      {/* In Progress Tasks Card */}
       <Card className="p-4 bg-gradient-to-br from-amber-50 to-amber-100 border-amber-200">
         <div className="flex items-center justify-between">
           <div className="flex-1">
@@ -117,7 +113,6 @@ export function KPISummary({ machines }: KPISummaryProps) {
         </div>
       </Card>
 
-      {/* Pending Tasks Card */}
       <Card className="p-4 bg-gradient-to-br from-red-50 to-red-100 border-red-200">
         <div className="flex items-center justify-between">
           <div className="flex-1">

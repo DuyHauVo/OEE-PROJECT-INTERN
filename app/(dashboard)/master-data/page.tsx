@@ -1,11 +1,11 @@
-"use client"
+﻿"use client"
 
 import { useState } from "react"
-import { AppLayout } from "@/components/oee/app-layout"
+import { AppLayout } from "@/components/layout/app-layout"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { DataTable, StatusBadge, type Column } from "@/components/oee/data-table"
-import { FormDialog, type FormField } from "@/components/oee/form-dialog"
-import { DeleteDialog } from "@/components/oee/delete-dialog"
+import { DataTable, StatusBadge, type Column } from "@/components/shared/data-table"
+import { FormDialog, type FormField } from "@/components/shared/form-dialog"
+import { DeleteDialog } from "@/components/shared/delete-dialog"
 import {
   equipment as initialEquipment,
   products as initialProducts,

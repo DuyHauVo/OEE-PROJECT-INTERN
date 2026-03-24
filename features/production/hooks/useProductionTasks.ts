@@ -15,6 +15,14 @@ export const useProductionTasks = (params?: { key?: string; startDate?: string; 
   });
 };
 
+export const useDashboardStats = () => {
+  return useQuery({
+    queryKey: ['production', 'dashboard-stats'],
+    queryFn: () => productionApi.getDashboardStats(),
+    refetchInterval: 5000, // Cập nhật mỗi 5 giây
+  });
+};
+
 export const useWorkShifts = () => {
   return useQuery({
     queryKey: PRODUCTION_QUERY_KEYS.shifts,
@@ -54,6 +62,35 @@ export function useUpdateTask() {
     },
     onError: (error: any) => {
       toast.error(error.response?.data?.message || 'Lỗi khi cập nhật nhiệm vụ')
+    }
+  })
+};
+
+export function usePauseTask() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, reason, note }: { id: string; reason: string; note: string }) => 
+      productionApi.pauseTask(id, { reason, note }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['production', 'tasks'] })
+      toast.success('Đã tạm dừng nhiệm vụ và ghi log downtime')
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Lỗi khi tạm dừng nhiệm vụ')
+    }
+  })
+}
+
+export function useResumeTask() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => productionApi.resumeTask(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['production', 'tasks'] })
+      toast.success('Đã tiếp tục thực hiện nhiệm vụ')
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Lỗi khi tiếp tục nhiệm vụ')
     }
   })
 }

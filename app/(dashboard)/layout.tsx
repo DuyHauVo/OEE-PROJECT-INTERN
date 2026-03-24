@@ -1,4 +1,4 @@
-import { AuthGuard } from "@/components/auth/auth-guard"
+import { AuthGuard } from "@/features/auth/components/auth-guard"
 
 /**
  * Protected Layout: Bao bọc tất cả các trang cần đăng nhập. 

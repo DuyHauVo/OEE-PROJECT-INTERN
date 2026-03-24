@@ -2,11 +2,11 @@
 
 import { useState, useMemo, useEffect } from "react"
 import { useRouter } from "next/navigation"
-import { AppLayout } from "@/components/oee/app-layout"
-import { useTasksContext } from "@/hooks/use-tasks"
-import { TaskDetailModal } from "@/components/oee/task-detail-modal"
-import { StartSuccessDialog } from "@/components/oee/start-success-dialog"
-import { OEEMetricsCard } from "@/components/oee/oee-metrics-card"
+import { AppLayout } from "@/components/layout/app-layout"
+import { useTasksContext } from "@/features/production/hooks/tasks-context"
+import { TaskDetailDialog } from "@/features/production/components/task-detail-dialog"
+import { StartSuccessDialog } from "@/features/production/components/start-success-dialog"
+import { OEEMetricsCard } from "@/features/production/components/oee-metrics-card"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -28,9 +28,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
-import { getProductionTasks, updateProductionTask, type ProductionTask as ApiTask } from "@/lib/api-production"
-import { getStoppageReasons } from "@/lib/api-stoppage-reasons"
-import { getNgReasons } from "@/lib/api-ng-reasons"
+import { getProductionTasks, getProductionTaskById, updateProductionTask, type ProductionTask as ApiTask } from "@/lib/api/production-helpers.api"
+import { getStoppageReasons } from "@/lib/api/stoppage-reasons.api"
+import { getNgReasons } from "@/lib/api/ng-reasons.api"
+import { useUpdateTask } from "@/features/production/hooks/useProductionTasks"
 import { Loader2, RotateCcw, Play, Eye, CheckCircle, RefreshCw, List, Grid3x3, X, AlertTriangle, PartyPopper, Pencil, Pause, AlertCircle, Square, ArrowLeft, Save, Plus } from "lucide-react"
 import { toast } from "sonner"
 
@@ -48,31 +49,38 @@ type Task = {
   standardTime: string
   startDate: string
   endDate: string
-  status: 'pending' | 'in-progress' | 'completed'
+  status: 'pending' | 'in-progress' | 'completed' | 'paused'
   notes: string
 }
 
 function mapApiTask(t: ApiTask): Task {
-  // Derive status from shifts
+  // Derive status from shifts or use root status
   const allShifts = t.shifts || []
-  let status: Task['status'] = 'pending'
-  if (allShifts.some(s => {
-    const st = (s.status || '').toLowerCase()
-    return st.includes('hoàn') || st === 'completed'
-  }) && allShifts.every(s => {
-    const st = (s.status || '').toLowerCase()
-    return st.includes('hoàn') || st === 'completed'
-  })) {
-    status = 'completed'
-  } else if (allShifts.some(s => {
-    const st = (s.status || '').toLowerCase()
-    return st.includes('chạy') || st.includes('đang') || st === 'running' || st.includes('thực hiện')
-  })) {
-    status = 'in-progress'
+  let status: Task['status'] = (t as any).status || 'pending'
+  
+  if (!(t as any).status) {
+    if (allShifts.some(s => {
+      const st = (s.status || '').toLowerCase()
+      return st.includes('hoàn') || st === 'completed'
+    }) && allShifts.every(s => {
+      const st = (s.status || '').toLowerCase()
+      return st.includes('hoàn') || st === 'completed'
+    })) {
+      status = 'completed'
+    } else if (allShifts.some(s => {
+      const st = (s.status || '').toLowerCase()
+      return st.includes('chạy') || st.includes('đang') || st === 'running' || st.includes('thực hiện') || st === 'in-progress'
+    })) {
+      status = 'in-progress'
+    } else if (allShifts.some(s => s.status?.toLowerCase().includes('tạm') || s.status?.toLowerCase() === 'paused')) {
+      status = 'paused'
+    }
+  } else if ((t as any).status === 'paused') {
+    status = 'paused'
   }
   return {
-    id: t._id,
-    _id: t._id,
+    id: t._id || '',
+    _id: t._id || '',
     jobId: t.jobId || '',
     equipmentId: t.key,
     equipmentName: t.deviceName,
@@ -107,9 +115,11 @@ export default function TaskSelectionPage() {
   const [taskCodeFilter, setTaskCodeFilter] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [viewMode, setViewMode] = useState<"list" | "grid">("list")
+  const updateMutation = useUpdateTask()
 
   // Dialog states
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
+  const [dialogMode, setDialogMode] = useState<"confirm" | "view" | "success">("confirm")
   const [viewDialogOpen, setViewDialogOpen] = useState(false)
   const [startDialogOpen, setStartDialogOpen] = useState(false)
   const [successDialogOpen, setSuccessDialogOpen] = useState(false)
@@ -292,6 +302,7 @@ export default function TaskSelectionPage() {
   // Handle start button click
   const handleStart = (task: Task) => {
     setSelectedTask(task)
+    setDialogMode("confirm")
     setStartDialogOpen(true)
   }
 
@@ -300,15 +311,36 @@ export default function TaskSelectionPage() {
     if (!selectedTask) return
     try {
       // Call API
-      await updateProductionTask(selectedTask.id, {
-        shifts: [{ shiftName: "Ca Sáng", status: "In-progress", employeeName: [] }]
+      const originalTask = await getProductionTaskById(selectedTask.id)
+      const currentShifts = originalTask.shifts || []
+      
+      let updatedShifts = []
+      if (currentShifts.length > 0) {
+        updatedShifts = currentShifts.map((s, idx) => idx === 0 ? { ...s, status: "In-progress" } : s)
+      } else {
+        updatedShifts = [{ shiftName: "Ca Sáng", status: "In-progress", employeeName: [] }]
+      }
+
+      await updateMutation.mutateAsync({
+        id: selectedTask.id,
+        dto: {
+          ...originalTask,
+          status: 'in-progress',
+          shifts: updatedShifts
+        }
       })
+      
       // Update local state temporarily
       setTasks(prev => prev.map(t => t.id === selectedTask.id ? { ...t, status: "in-progress" } : t))
       setSelectedTask({ ...selectedTask, status: "in-progress" })
-      setStartDialogOpen(false)
-      setSuccessDialogOpen(true)
+      setDialogMode("success")
+      setStartDialogOpen(true)
       fetchTasks() // fetch in background
+
+      // Tự động chuyển trang sau 1.5 giây
+      setTimeout(() => {
+        openUpdateFromSuccess()
+      }, 1500)
     } catch (e: any) {
       toast.error("Không thể bắt đầu: " + e.message)
     }
@@ -316,10 +348,31 @@ export default function TaskSelectionPage() {
 
   // Open update dialog from success dialog
   const openUpdateFromSuccess = () => {
-    setSuccessDialogOpen(false)
-    setRunningTime(0)
-    setIsRunning(true)
-    setUpdateDialogOpen(true)
+    setStartDialogOpen(false) // Close task detail dialog
+    
+    // Get the current production updates from local storage
+    const updateRecord = {
+      id: String(Date.now()),
+      timestamp: new Date().toLocaleString("vi-VN"),
+      jobId: selectedTask?.jobId || "",
+      equipmentName: selectedTask?.equipmentName || "",
+      productCode: selectedTask?.productCode || "",
+      process: selectedTask?.process || "",
+      shift: "Ca Sáng",
+      completedQuantity: 0,
+      ngQuantity: 0,
+      stopReasonCode: "",
+      stopReasonName: "",
+      stopDuration: 0,
+      notes: "",
+    }
+    
+    // Optionally store the task context if needed by the next page
+    if (selectedTask) {
+      localStorage.setItem("currentActiveTask", JSON.stringify(selectedTask))
+    }
+    
+    router.push("/production/update")
   }
 
   // Handle save update and navigate to update page
@@ -329,12 +382,16 @@ export default function TaskSelectionPage() {
     // Create update record payload for db API mapping (In reality, we'd call an operational update API here)
     // For now we'll update the actualQuantity on the ProductionTask
     const isCompleted = selectedTask.targetQuantity && updateForm.cumulativeQuantity >= selectedTask.targetQuantity
-    const newStatus = isCompleted ? "Completed" : "In-progress"
+    const newStatus = isCompleted ? "completed" : "in-progress"
 
     try {
-      await updateProductionTask(selectedTask.id, {
-        actualQuantity: updateForm.cumulativeQuantity,
-        shifts: [{ shiftName: "Ca Sáng", status: newStatus, employeeName: [] }]
+      await updateMutation.mutateAsync({
+        id: selectedTask.id,
+        dto: {
+          actualQuantity: updateForm.cumulativeQuantity,
+          status: newStatus,
+          shifts: [{ shiftName: "Ca Sáng", status: newStatus === "completed" ? "Hoàn thành" : "Đang chạy", employeeName: [] }]
+        }
       })
 
       if (isCompleted) {
@@ -407,9 +464,13 @@ export default function TaskSelectionPage() {
   const handleCompleteTask = async () => {
     if (!selectedTask) return
     try {
-      await updateProductionTask(selectedTask.id, {
-        actualQuantity: updateForm.cumulativeQuantity,
-        shifts: [{ shiftName: "Ca Sáng", status: "Completed", employeeName: [] }]
+      await updateMutation.mutateAsync({
+        id: selectedTask.id,
+        dto: {
+          actualQuantity: updateForm.cumulativeQuantity,
+          status: 'completed',
+          shifts: [{ shiftName: "Ca Sáng", status: "Hoàn thành", employeeName: [] }]
+        }
       })
       setTasks(prev => prev.map(t => t.id === selectedTask.id ? { ...t, status: "completed" } : t))
       
@@ -762,12 +823,14 @@ export default function TaskSelectionPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Task Detail Modal - displayed when clicking "Bắt đầu" */}
-      <TaskDetailModal
+      {/* Task Detail Dialog - displayed when clicking "Bắt đầu" */}
+      <TaskDetailDialog
         task={selectedTask || null}
         open={startDialogOpen}
         onOpenChange={setStartDialogOpen}
-        onStartProduction={confirmStartProduction}
+        mode={dialogMode}
+        onStart={confirmStartProduction}
+        onUpdate={openUpdateFromSuccess}
       />
 
       {/* Success Notification Dialog */}

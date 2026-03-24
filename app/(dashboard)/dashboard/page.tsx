@@ -1,19 +1,17 @@
 "use client"
 
 import { useState, useEffect, useMemo } from "react"
-import { AppLayout } from "@/components/oee/app-layout"
+import { AppLayout } from "@/components/layout/app-layout"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { AlertTriangle, Circle, Wifi, WifiOff, Loader2, ArrowUpRight, ArrowDownRight, Clock } from "lucide-react"
-import { useRealtimeMachineStatus } from "@/hooks/useRealtimeMachineStatus"
-import { Device, ProductionTask } from "@/lib/types"
-import { format } from "date-fns"
+import { AlertCircle, Circle, TrendingUp, TrendingDown, Clock, Loader2, ArrowUpRight, ArrowDownRight } from "lucide-react"
+import { useRealtimeMachineStatus } from "@/features/device/hooks/useRealtimeMachineStatus"
+import { useDevices } from "@/features/device/hooks/useDevices"
+import { useProductionTasks, useDashboardStats } from "@/features/production/hooks/useProductionTasks"
+import { Progress } from "@/components/ui/progress"
 
 // ==================== Types ====================
-// Device interface is imported from @/lib/api-production
-
-
 interface OEEMachine {
   id?: string
   key: string
@@ -34,16 +32,6 @@ interface OEEMachine {
   lastUpdate?: string
 }
 
-const STATUS_CONFIG = {
-  'Chạy':   { bar: 'bg-[#22D3A5]',  dot: 'bg-success',  label: 'RUN',    textColor: 'text-white' },
-  'Dừng':   { bar: 'bg-[#F25A5A]',  dot: 'bg-danger',    label: 'ERROR',  textColor: 'text-white' },
-  'Chờ':    { bar: 'bg-[#F6A623]',  dot: 'bg-warning', label: 'IDLE',   textColor: 'text-white' },
-  'Offline':{ bar: 'bg-[#64748b]',  dot: 'bg-muted-foreground',   label: 'OFFLINE',textColor: 'text-muted-foreground' },
-}
-
-import { useDevices } from "@/features/device/hooks/useDevices"
-import { useProductionTasks } from "@/features/production/hooks/useProductionTasks"
-
 export default function DashboardPage() {
   const [selectedArea, setSelectedArea] = useState("all")
   const [sortBy, setSortBy] = useState("name")
@@ -56,7 +44,10 @@ export default function DashboardPage() {
   // WebSocket hook
   const { statusMap, connected } = useRealtimeMachineStatus()
 
-  const loading = loadingDevices || loadingTasks
+  // Production Stats (Real-time from TB)
+  const { data: dashboardStats = [], isLoading: loadingStats } = useDashboardStats()
+
+  const loading = loadingDevices || loadingTasks || loadingStats
 
   // --------- Clock ---------
   useEffect(() => {
@@ -66,13 +57,56 @@ export default function DashboardPage() {
     return () => clearInterval(id)
   }, [])
 
-  // --------- Build machine cards (merge device list + task list + ws statusMap) ---------
+  // --------- Helper functions for styling ---------
+  const getCardBorderColor = (status: string) => {
+    switch (status) {
+      case "Chạy": return "border-l-4 border-l-green-500"
+      case "Chờ": return "border-l-4 border-l-orange-400"
+      case "Dừng": return "border-l-4 border-l-red-500"
+      default: return "border-l-4 border-l-gray-400"
+    }
+  }
+
+  const getOEEColor = (oee: number) => {
+    if (oee >= 80) return "text-green-500"
+    if (oee >= 61) return "text-orange-400"
+    return "text-red-500"
+  }
+
+  const getOEEBgColor = (oee: number) => {
+    if (oee >= 80) return "bg-green-50"
+    if (oee >= 61) return "bg-orange-50"
+    return "bg-red-50"
+  }
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "Chạy": return "bg-green-500 text-white"
+      case "Chờ": return "bg-orange-400 text-white"
+      case "Dừng": return "bg-red-500 text-white"
+      default: return "bg-gray-500 text-white"
+    }
+  }
+
+  const getStatusLabel = (status: string) => {
+    switch (status) {
+      case "Chạy": return "RUN"
+      case "Chờ": return "IDLE"
+      case "Dừng": return "ERROR"
+      default: return "OFFLINE"
+    }
+  }
+
+  // --------- Build machine cards logic (merged from existing) ---------
   const machines: OEEMachine[] = useMemo(() => {
     return devices.map(d => {
-      // Tìm nhiệm vụ đang chờ/chạy trên máy này (ưu tiên JOB đang thực hiện)
+      // Tìm nhiệm vụ mới nhất cho thiết bị này
       const task = tasks.filter(t => t.key === d.key).sort((a, b) => 
         new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
       )[0]
+
+      // Tìm dữ liệu real-time từ dashboardStats (ThingsBoard)
+      const tbStat = dashboardStats.find(s => s.key === d.key)
 
       const wsEntry = Object.values(statusMap).find(
         s => s.key === d.key || s.deviceName === d.deviceName
@@ -89,7 +123,7 @@ export default function DashboardPage() {
         
         if (hasInProgress) {
           fallbackStatus = 'Chạy'
-          forceRun = true // Ép luôn trạng thái Chạy nếu Nhiệm vụ đang thực hiện
+          forceRun = true 
         }
         else if (hasCompleted) fallbackStatus = 'Chờ'
         else fallbackStatus = 'Chờ'
@@ -103,13 +137,15 @@ export default function DashboardPage() {
       }
 
       const status = normalizeStatus(rawStatus)
-      const actualQty = wsEntry?.actualQty ?? (task?.actualQuantity || 0)
+      
+      // Ưu tiên: tbStat (Real-time từ TB) > wsEntry (WebSocket) > task (Database)
+      const actualQty = tbStat?.realTimeQty ?? (wsEntry?.actualQty ?? (task?.actualQuantity || 0))
+      
       const targetQty = task?.targetQuantity || 0
-      const ngQty = 0 // Placeholder, có thể mở rộng sau
+      const ngQty = 0 
 
-      // Tính toán OEE sơ bộ
       const qRate = actualQty > 0 ? ((actualQty - ngQty) / actualQty) * 100 : 100
-      const aRate = status === 'Chạy' ? 85.5 : (status === 'Offline' ? 0 : 50.2) // Mock logic
+      const aRate = status === 'Chạy' ? 85.5 : (status === 'Offline' ? 0 : 50.2) 
       const pRate = (actualQty > 0 && targetQty > 0) ? Math.min(100, (actualQty / targetQty) * 100) : 0
       const oee = (aRate * pRate * qRate) / 10000
 
@@ -132,7 +168,7 @@ export default function DashboardPage() {
         shiftTime: task?.shifts?.[0]?.shiftName || "08:00 - 17:20"
       }
     })
-  }, [devices, tasks, statusMap])
+  }, [devices, tasks, statusMap, dashboardStats])
 
   function normalizeStatus(raw: string | undefined): OEEMachine['status'] {
     if (!raw) return 'Offline'
@@ -143,13 +179,14 @@ export default function DashboardPage() {
     return 'Offline'
   }
 
-  // --------- Unique areas từ dữ liệu thực ---------
+  // --------- Unique areas ---------
   const uniqueAreas = Array.from(new Set(devices.map(d => d.areaName).filter(Boolean)))
 
   // --------- Filter & Sort ---------
   const filtered = machines.filter(m => selectedArea === 'all' || m.area === selectedArea)
 
   const sorted = [...filtered].sort((a, b) => {
+    if (sortBy === 'oee') return b.oee - a.oee
     if (sortBy === 'status') {
       const order: Record<string, number> = { 'Chạy': 0, 'Chờ': 1, 'Dừng': 2, 'Offline': 3 }
       return (order[a.status] ?? 3) - (order[b.status] ?? 3)
@@ -160,7 +197,6 @@ export default function DashboardPage() {
   // --------- Overall OEE Calculation ---------
   const overallStats = useMemo(() => {
     if (filtered.length === 0) return { oee: 0, a: 0, p: 0, q: 0 }
-    // Chỉ tính cho các máy đang hoạt động (không Offline)
     const activeMachines = filtered.filter(m => m.status !== 'Offline')
     if (activeMachines.length === 0) return { oee: 0, a: 0, p: 0, q: 0 }
 
@@ -180,223 +216,245 @@ export default function DashboardPage() {
     }
   }, [filtered])
 
-  // --------- Summary counts ---------
-  const chayCount   = filtered.filter(m => m.status === 'Chạy').length
-  const choCount    = filtered.filter(m => m.status === 'Chờ').length
-  const dungCount   = filtered.filter(m => m.status === 'Dừng').length
-  const offlineCount = filtered.filter(m => m.status === 'Offline').length
-
   return (
     <AppLayout>
-      <div className="min-h-screen bg-background -m-6 p-6 font-sans">
-        
-        {/* Overall Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          {/* OEE Card */}
-          <div className="rounded-xl border border-primary/20 bg-card p-5 shadow-[0_0_20px_rgba(59,91,217,0.1)] relative overflow-hidden group hover:border-primary/40 transition-all">
-             <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-3xl -mr-10 -mt-10 group-hover:bg-primary/20 transition-all" />
-             <h3 className="text-primary font-bold text-xs tracking-widest uppercase mb-4">Overall OEE</h3>
-             <div className="flex items-end justify-between relative z-10">
-                <span className="text-foreground font-black text-5xl tabular-nums tracking-tighter">
-                  {overallStats.oee.toFixed(1)}%
-                </span>
-                <div className="text-right">
-                  <div className="text-success text-sm font-bold">+2.1%</div>
-                  <div className="text-primary/50 text-xs font-semibold">vs target</div>
-                </div>
-             </div>
-          </div>
-          
-          {/* Availability Card */}
-          <div className="rounded-xl border border-accent/20 bg-card p-5 shadow-[0_0_20px_rgba(34,196,208,0.1)] relative overflow-hidden group hover:border-accent/40 transition-all">
-             <div className="absolute top-0 right-0 w-32 h-32 bg-accent/10 rounded-full blur-3xl -mr-10 -mt-10 group-hover:bg-accent/20 transition-all" />
-             <h3 className="text-accent font-bold text-xs tracking-widest uppercase mb-4">Availability</h3>
-             <div className="flex items-end justify-between relative z-10">
-                <span className="text-foreground font-black text-5xl tabular-nums tracking-tighter">
-                  {overallStats.a.toFixed(1)}%
-                </span>
-                <div className="text-right">
-                  <div className="text-success text-sm font-bold">+1.4%</div>
-                  <div className="text-accent/50 text-xs font-semibold">vs target</div>
-                </div>
-             </div>
-          </div>
-
-          {/* Performance Card */}
-          <div className="rounded-xl border border-gold/20 bg-card p-5 shadow-[0_0_20px_rgba(232,184,75,0.1)] relative overflow-hidden group hover:border-gold/40 transition-all">
-             <div className="absolute top-0 right-0 w-32 h-32 bg-gold/10 rounded-full blur-3xl -mr-10 -mt-10 group-hover:bg-gold/20 transition-all" />
-             <h3 className="text-gold font-bold text-xs tracking-widest uppercase mb-4">Performance</h3>
-             <div className="flex items-end justify-between relative z-10">
-                <span className="text-foreground font-black text-5xl tabular-nums tracking-tighter">
-                  {overallStats.p.toFixed(1)}%
-                </span>
-                <div className="text-right">
-                  <div className="text-danger text-sm font-bold">-0.8%</div>
-                  <div className="text-gold/50 text-xs font-semibold">vs target</div>
-                </div>
-             </div>
-          </div>
-
-          {/* Quality Card */}
-          <div className="rounded-xl border border-success/20 bg-card p-5 shadow-[0_0_20px_rgba(34,211,165,0.1)] relative overflow-hidden group hover:border-success/40 transition-all">
-             <div className="absolute top-0 right-0 w-32 h-32 bg-success/10 rounded-full blur-3xl -mr-10 -mt-10 group-hover:bg-success/20 transition-all" />
-             <h3 className="text-success font-bold text-xs tracking-widest uppercase mb-4">Quality</h3>
-             <div className="flex items-end justify-between relative z-10">
-                <span className="text-foreground font-black text-5xl tabular-nums tracking-tighter">
-                  {overallStats.q.toFixed(1)}%
-                </span>
-                <div className="text-right">
-                  <div className="text-success text-sm font-bold">+0.3%</div>
-                  <div className="text-success/50 text-xs font-semibold">vs target</div>
-                </div>
-             </div>
+      <div className="space-y-6">
+        {/* Header with Title and Clock */}
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
+          <div className="flex items-center gap-4">
+            <div className={cn("flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold",
+              connected ? "bg-green-100 text-green-700 border border-green-200" : "bg-red-100 text-red-700 border border-red-200"
+            )}>
+              <div className={cn("w-2 h-2 rounded-full", connected ? "bg-green-500" : "bg-red-500")} />
+              {connected ? "REALTIME" : "OFFLINE"}
+            </div>
+            <div className="text-muted-foreground font-mono font-bold text-lg flex items-center gap-2">
+              <Clock className="h-5 w-5" />
+              {currentTime}
+            </div>
           </div>
         </div>
 
-        {/* Header: Area & Status */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-4">
-            <span className="text-gray-500 font-semibold text-sm">Area:</span>
-            
-            <button
-              onClick={() => setSelectedArea('all')}
-              className={cn("px-4 py-1.5 rounded-sm text-sm font-bold transition-colors",
-                selectedArea === 'all'
-                  ? "bg-primary text-white"
-                  : "bg-card text-muted-foreground hover:bg-muted"
-              )}
-            >
-              Tất cả
-            </button>
-            {uniqueAreas.map(area => (
+        {/* Overall Summary Cards (frontend-design style) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+           {/* OEE Card */}
+           <div className="rounded-xl border border-blue-100 bg-white p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] relative overflow-hidden group hover:border-blue-200 transition-all">
+              <div className="absolute top-0 right-0 w-32 h-32 bg-blue-50 rounded-full blur-3xl -mr-10 -mt-10 group-hover:bg-blue-100 transition-all" />
+              <h3 className="text-blue-600 font-bold text-xs tracking-widest uppercase mb-4 flex items-center gap-2">
+                <TrendingUp className="h-3.5 w-3.5" />
+                Overall OEE
+              </h3>
+              <div className="flex items-end justify-between relative z-10">
+                 <span className="text-slate-900 font-black text-4xl tabular-nums tracking-tighter">
+                   {overallStats.oee.toFixed(1)}%
+                 </span>
+                 <div className="text-right">
+                   <div className="text-green-600 text-sm font-bold flex items-center justify-end">
+                     <ArrowUpRight className="h-3 w-3 mr-0.5" /> 2.1%
+                   </div>
+                   <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">vs target</div>
+                 </div>
+              </div>
+           </div>
+
+           {/* Availability Card */}
+           <div className="rounded-xl border border-teal-100 bg-white p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] relative overflow-hidden group hover:border-teal-200 transition-all">
+              <div className="absolute top-0 right-0 w-32 h-32 bg-teal-50 rounded-full blur-3xl -mr-10 -mt-10 group-hover:bg-teal-100 transition-all" />
+              <h3 className="text-teal-600 font-bold text-xs tracking-widest uppercase mb-4">Availability</h3>
+              <div className="flex items-end justify-between relative z-10">
+                 <span className="text-slate-900 font-black text-4xl tabular-nums tracking-tighter">
+                   {overallStats.a.toFixed(1)}%
+                 </span>
+                 <div className="text-right">
+                   <div className="text-green-600 text-sm font-bold flex items-center justify-end">
+                     <ArrowUpRight className="h-3 w-3 mr-0.5" /> 1.4%
+                   </div>
+                   <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">vs target</div>
+                 </div>
+              </div>
+           </div>
+
+           {/* Performance Card */}
+           <div className="rounded-xl border border-amber-100 bg-white p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] relative overflow-hidden group hover:border-amber-200 transition-all">
+              <div className="absolute top-0 right-0 w-32 h-32 bg-amber-50 rounded-full blur-3xl -mr-10 -mt-10 group-hover:bg-amber-100 transition-all" />
+              <h3 className="text-amber-600 font-bold text-xs tracking-widest uppercase mb-4">Performance</h3>
+              <div className="flex items-end justify-between relative z-10">
+                 <span className="text-slate-900 font-black text-4xl tabular-nums tracking-tighter">
+                   {overallStats.p.toFixed(1)}%
+                 </span>
+                 <div className="text-right">
+                   <div className="text-red-500 text-sm font-bold flex items-center justify-end">
+                     <ArrowDownRight className="h-3 w-3 mr-0.5" /> 0.8%
+                   </div>
+                   <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">vs target</div>
+                 </div>
+              </div>
+           </div>
+
+           {/* Quality Card */}
+           <div className="rounded-xl border border-emerald-100 bg-white p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] relative overflow-hidden group hover:border-emerald-200 transition-all">
+              <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-50 rounded-full blur-3xl -mr-10 -mt-10 group-hover:bg-emerald-100 transition-all" />
+              <h3 className="text-emerald-600 font-bold text-xs tracking-widest uppercase mb-4">Quality</h3>
+              <div className="flex items-end justify-between relative z-10">
+                 <span className="text-slate-900 font-black text-4xl tabular-nums tracking-tighter">
+                   {overallStats.q.toFixed(1)}%
+                 </span>
+                 <div className="text-right">
+                   <div className="text-green-600 text-sm font-bold flex items-center justify-end">
+                     <ArrowUpRight className="h-3 w-3 mr-0.5" /> 0.3%
+                   </div>
+                   <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">vs target</div>
+                 </div>
+              </div>
+           </div>
+        </div>
+
+        {/* Filters */}
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Khu vực:</span>
+            <div className="flex p-1 bg-slate-100 rounded-lg">
               <button
-                key={area}
-                onClick={() => setSelectedArea(area)}
-                className={cn("px-4 py-1.5 rounded-sm text-sm font-bold transition-colors",
-                  selectedArea === area
-                    ? "bg-primary text-white"
-                    : "bg-card text-muted-foreground hover:bg-muted"
+                onClick={() => setSelectedArea("all")}
+                className={cn(
+                  "px-4 py-1.5 text-xs font-bold rounded-md transition-all",
+                  selectedArea === "all" ? "bg-white text-primary shadow-sm" : "text-slate-500 hover:text-slate-700"
                 )}
               >
-                {area}
+                Tất cả
               </button>
-            ))}
-
-            <div className="ml-6 flex items-center gap-3">
-              <span className="text-gray-500 font-semibold text-sm">Sort by:</span>
-              <Select value={sortBy} onValueChange={setSortBy}>
-                <SelectTrigger className="h-8 w-36 text-sm bg-card border-border text-foreground rounded-sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="name">Machine Name</SelectItem>
-                  <SelectItem value="status">Status</SelectItem>
-                </SelectContent>
-              </Select>
+              {uniqueAreas.map((area) => (
+                <button
+                  key={area}
+                  onClick={() => setSelectedArea(area)}
+                  className={cn(
+                    "px-4 py-1.5 text-xs font-bold rounded-md transition-all",
+                    selectedArea === area ? "bg-white text-primary shadow-sm" : "text-slate-500 hover:text-slate-700"
+                  )}
+                >
+                  {area}
+                </button>
+              ))}
             </div>
           </div>
-          
-          <div className="flex items-center gap-4">
-            <div className={cn("flex items-center gap-1.5 px-3 py-1 rounded-sm text-xs font-bold",
-              connected ? "bg-green-900/30 text-green-500 border border-green-900/50" : "bg-red-900/30 text-red-500 border border-red-900/50"
-            )}>
-              {connected ? <><Circle className="h-2 w-2 fill-current" /> REALTIME</> : <><Circle className="h-2 w-2 fill-current" /> OFFLINE</>}
-            </div>
-            <div className="text-gray-400 font-bold text-lg tabular-nums tracking-widest">{currentTime}</div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Sắp xếp:</span>
+            <Select value={sortBy} onValueChange={setSortBy}>
+              <SelectTrigger className="h-9 w-40 text-xs bg-white border-slate-200">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="name">Tên máy</SelectItem>
+                <SelectItem value="oee">OEE cao nhất</SelectItem>
+                <SelectItem value="status">Trạng thái</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
-        <h2 className="text-gray-500 font-bold text-sm tracking-[0.2em] mb-4">MACHINE STATUS</h2>
-
-        {/* Loading */}
-        {loading && (
-          <div className="flex items-center justify-center py-20">
-            <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
-            <span className="ml-3 text-gray-400">Đang tải danh sách thiết bị...</span>
+        {/* MACHINE STATUS Section */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-black uppercase tracking-[0.2em] text-slate-400">Machine Status</h2>
+            <div className="flex gap-4 text-[10px] font-bold uppercase tracking-wider">
+              <span className="flex items-center gap-1.5 text-green-600"><Circle className="h-2 w-2 fill-current" /> Chạy</span>
+              <span className="flex items-center gap-1.5 text-orange-400"><Circle className="h-2 w-2 fill-current" /> Chờ</span>
+              <span className="flex items-center gap-1.5 text-red-500"><Circle className="h-2 w-2 fill-current" /> Dừng</span>
+              <span className="flex items-center gap-1.5 text-slate-400"><Circle className="h-2 w-2 fill-current" /> Offline</span>
+            </div>
           </div>
-        )}
 
-        {/* Machine Cards Grid */}
-        {!loading && (
-          <>
-            {sorted.length === 0 ? (
-              <div className="text-center py-20 text-gray-500">
-                Chưa có thiết bị nào. Vào <strong>Thiết Lập Dữ Liệu → Thiết bị</strong> để thêm.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                {sorted.map(machine => {
-                  const cfg = STATUS_CONFIG[machine.status]
-                  return (
-                    <div
-                      key={machine.id}
-                      className={cn(
-                        "rounded-md overflow-hidden flex flex-col h-[280px] text-white shadow-lg transition-transform hover:scale-[1.02]",
-                        machine.status === 'Chạy' ? 'bg-success' :
-                        machine.status === 'Dừng' ? 'bg-danger' :
-                        machine.status === 'Chờ'  ? 'bg-warning' : 'bg-muted'
-                      )}
-                    >
-                      {/* Header */}
-                      <div className="flex justify-between items-start p-4 pb-2">
-                        <div className="min-w-0 pr-2">
-                          <h2 className="font-black text-xl lg:text-2xl tracking-wide truncate" title={machine.name}>
-                            {machine.name}
-                          </h2>
-                          <div className="text-white/70 text-sm mt-1 truncate" title={machine.area}>
-                            {machine.area}
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <span className="font-bold text-sm tracking-widest uppercase opacity-90">{cfg.label}</span>
-                        </div>
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-dashed border-slate-200">
+              <Loader2 className="h-10 w-10 animate-spin text-primary/30" />
+              <p className="mt-4 text-slate-400 font-medium">Đang tải dữ liệu máy móc...</p>
+            </div>
+          ) : sorted.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-dashed border-slate-200">
+              <AlertCircle className="h-10 w-10 text-slate-300" />
+              <p className="mt-4 text-slate-400 font-medium text-center px-6">
+                Không tìm thấy máy móc nào {selectedArea !== 'all' ? `tại khu vực ${selectedArea}` : ''}.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              {sorted.map((machine) => {
+                const outputPercentage = machine.targetQty > 0 ? (machine.actualQty / machine.targetQty) * 100 : 0
+                const oee = machine.oee
+                const isError = machine.status === 'Dừng'
+
+                return (
+                  <div
+                    key={machine.id}
+                    className={cn(
+                      "rounded-2xl shadow-[0_10px_40px_rgba(0,0,0,0.04)] border border-slate-100 overflow-hidden transition-all hover:shadow-xl hover:-translate-y-1 bg-white",
+                      getCardBorderColor(machine.status),
+                      isError && "ring-2 ring-red-100 animate-pulse"
+                    )}
+                  >
+                    {/* Header - Machine ID on Slate */}
+                    <div className="p-4 bg-slate-800 flex items-center justify-between">
+                      <h3 className="text-lg font-black text-white leading-none">{machine.name}</h3>
+                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{machine.key}</div>
+                    </div>
+
+                    {/* Info and Status Row */}
+                    <div className="px-5 pt-5 flex items-center justify-between">
+                      <div className="space-y-0.5">
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">{machine.area}</p>
+                        <p className="text-xs font-bold text-slate-700">{machine.model}</p>
                       </div>
+                      <span className={cn("px-3 py-1 rounded-full text-[10px] font-black tracking-widest leading-none", getStatusColor(machine.status))}>
+                        {getStatusLabel(machine.status)}
+                      </span>
+                    </div>
 
-                      {/* OEE Big Value */}
-                      <div className={cn("px-4 py-6 flex-1", 
-                        machine.status === 'Chạy' ? 'bg-[#0e6030]' :
-                        machine.status === 'Dừng' ? 'bg-[#8c1c25]' :
-                        machine.status === 'Chờ'  ? 'bg-[#92400e]' : 'bg-gray-700'
-                      )}>
-                        <div className="text-white/80 text-xs font-bold tracking-widest uppercase mb-1">OEE</div>
-                        <div className="font-bold text-5xl tracking-tighter tabular-nums drop-shadow-md">
-                          {machine.oee.toFixed(1)}%
-                        </div>
+                    {/* OEE - Large and Centered */}
+                    <div className={cn("mx-5 mt-4 p-5 rounded-2xl text-center", getOEEBgColor(oee))}>
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-1">OEE Indicator</p>
+                      <p className={cn("text-4xl font-black tabular-nums tracking-tighter", getOEEColor(oee))}>
+                        {oee.toFixed(1)}%
+                      </p>
+                    </div>
+
+                    {/* Progress Bar with Markers */}
+                    <div className="px-5 mt-4 space-y-1.5">
+                      <div className="flex justify-between items-end">
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Tiến độ sản lượng</p>
+                        <p className="text-[11px] font-bold text-slate-700">{outputPercentage.toFixed(1)}%</p>
                       </div>
-
-                      {/* Footer: JOB, Output & Progress */}
-                      <div className="p-4 pt-3 flex flex-col gap-3">
-                        <div className="flex justify-between items-end">
-                          <div>
-                            <div className="text-white/80 text-[10px] font-bold tracking-widest uppercase mb-0.5">JOB</div>
-                            {/* Bạn có thể thay bằng Product Code thực tế nếu có */}
-                          </div>
-                          <div className="text-right">
-                            <div className="text-white/80 text-[10px] font-bold tracking-widest uppercase mb-0.5">OUTPUT</div>
-                            <div className="font-bold text-xl tracking-tighter">
-                              {machine.actualQty}/{machine.targetQty}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Progress Bar */}
-                        <div className="w-full bg-black/30 rounded-full h-2.5 overflow-hidden">
-                          <div 
-                            className="bg-gold h-2.5 rounded-full transition-all duration-500" 
-                            style={{ width: `${Math.min(100, Math.max(0, machine.p))}%` }} 
-                          />
-                        </div>
-                        <div className="text-gold text-xs font-bold tracking-tighter">
-                          {machine.p.toFixed(1)}%
-                        </div>
+                      <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className={cn(
+                            "h-full rounded-full transition-all duration-1000",
+                            oee >= 80 ? "bg-green-500" : oee >= 61 ? "bg-orange-400" : "bg-red-500"
+                          )}
+                          style={{ width: `${Math.min(outputPercentage, 100)}%` }}
+                        />
                       </div>
                     </div>
-                  )
-                })}
-              </div>
-            )}
-          </>
-        )}
+
+                    {/* Footer - Job and Output details */}
+                    <div className="p-5 mt-2 flex items-center justify-between border-t border-slate-50 bg-slate-50/50">
+                      <div>
+                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.15em] mb-0.5">Nhiệm vụ</p>
+                        <p className="text-xs font-bold text-slate-900 font-mono">{machine.jobId || "---"}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.15em] mb-0.5">Sản lượng</p>
+                        <p className="text-xs font-bold text-slate-900">
+                          {machine.actualQty} <span className="text-slate-400 font-normal mx-0.5">/</span> {machine.targetQty}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </AppLayout>
   )

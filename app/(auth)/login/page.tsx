@@ -1,5 +1,5 @@
-import Image from "next/image"
-import { LoginForm } from "@/components/auth/login-form"
+﻿import Image from "next/image"
+import { LoginForm } from "@/features/auth/components/login-form"
 
 export default function LoginPage() {
   return (
