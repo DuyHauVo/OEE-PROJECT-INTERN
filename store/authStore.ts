@@ -1,32 +1,54 @@
-import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { create } from 'zustand'
 
-interface User {
-  id: string;
-  username: string;
-  role: string;
-  token: string;
+export interface AuthUser {
+  id: string
+  email: string
+  authority: string
+  tenantId?: string
 }
 
 interface AuthState {
-  user: User | null;
-  isAuthenticated: boolean;
-  setAuth: (user: User) => void;
-  clearAuth: () => void;
+  user: AuthUser | null
+  accessToken: string | null
+  setAuth: (user: AuthUser, token: string) => void
+  clearAuth: () => void
+  initFromStorage: () => void
 }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set) => ({
-      user: null,
-      isAuthenticated: false,
-      setAuth: (user) => set({ user, isAuthenticated: true }),
-      clearAuth: () => set({ user: null, isAuthenticated: false }),
-    }),
-    {
-      name: 'auth-storage',
-    }
-  )
-);
+export const useAuthStore = create<AuthState>((set) => ({
+  user: null,
+  accessToken: null,
 
-export default useAuthStore;
+  setAuth: (user, token) => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('accessToken', token)
+      localStorage.setItem('user', JSON.stringify(user))
+    }
+    set({ user, accessToken: token })
+  },
+
+  clearAuth: () => {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('accessToken')
+      localStorage.removeItem('user')
+    }
+    set({ user: null, accessToken: null })
+  },
+
+  initFromStorage: () => {
+    if (typeof window !== 'undefined') {
+      const token = localStorage.getItem('accessToken')
+      const userStr = localStorage.getItem('user')
+      if (token && userStr) {
+        try {
+          const user = JSON.parse(userStr)
+          set({ user, accessToken: token })
+        } catch {
+          // Invalid data, clear it
+          localStorage.removeItem('accessToken')
+          localStorage.removeItem('user')
+        }
+      }
+    }
+  },
+}))

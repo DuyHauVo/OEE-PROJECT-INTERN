@@ -8,6 +8,7 @@ interface TimelineSegment {
   status: "running" | "stop" | "idle" | "offline"
   startTime: number // in seconds from 00:00
   endTime: number // in seconds from 00:00
+  duration: number // in seconds
 }
 
 interface TimelineVisualizerProps {
@@ -49,6 +50,7 @@ const TOTAL_SECONDS_IN_DAY = 86400 // 24 hours
 
 export function TimelineVisualizer({
   segments,
+  displayMode = "percentage",
   className,
 }: TimelineVisualizerProps) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
@@ -82,10 +84,11 @@ export function TimelineVisualizer({
                         style={{
                           left: `${leftPercentage}%`,
                           width: `${widthPercentage}%`,
-                          minWidth: widthPercentage > 0.5 ? "auto" : "1px",
+                          minWidth: widthPercentage > 2 ? "auto" : "2px",
                         }}
                         onMouseEnter={() => setHoveredIndex(index)}
                         onMouseLeave={() => setHoveredIndex(null)}
+                        data-segment={index}
                       />
                     </TooltipTrigger>
                     <TooltipContent side="top" className="bg-slate-900 text-white">
@@ -94,7 +97,7 @@ export function TimelineVisualizer({
                         <p>
                           {formatTime(segment.startTime)} - {formatTime(segment.endTime)}
                         </p>
-                        <p>Thời gian: {formatDuration(segment.endTime - segment.startTime)}</p>
+                        <p>Thời gian: {formatDuration(segment.duration)}</p>
                         <p>
                           Tỷ lệ:{" "}
                           {(
@@ -125,7 +128,7 @@ export function TimelineVisualizer({
                     style={{ left: `${leftPercentage}%`, transform: "translateX(-50%)" }}
                   >
                     <div className="w-px h-2 bg-slate-300" />
-                    <span className="text-xs text-slate-500 mt-1 whitespace-nowrap">
+                    <span className="text-xs text-slate-500 mt-1">
                       {String(hour).padStart(2, "0")}:00
                     </span>
                   </div>
@@ -148,7 +151,6 @@ export function TimelineVisualizer({
               .filter((s) => s.status === status)
               .reduce((sum, s) => sum + (s.endTime - s.startTime), 0)
             const percentage = ((totalTime / TOTAL_SECONDS_IN_DAY) * 100).toFixed(1)
-            const hours = (totalTime / 3600).toFixed(1)
 
             return (
               <div
@@ -157,7 +159,7 @@ export function TimelineVisualizer({
               >
                 <div className={cn("w-2 h-2 rounded-full", STATUS_COLORS[status])} />
                 <div>
-                  <div className="font-semibold text-slate-900">{percentage}% ({hours}h)</div>
+                  <div className="font-semibold text-slate-900">{percentage}%</div>
                   <div className="text-slate-600">{label}</div>
                 </div>
               </div>

@@ -1,0 +1,58 @@
+'use client'
+
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { assetApi } from '@/lib/api/asset.api'
+import type { CreateAssetDto, UpdateAssetDto } from '@/lib/api/asset.api'
+
+export const ASSET_QUERY_KEY = ['assets']
+
+export function useAssets() {
+  return useQuery({
+    queryKey: ASSET_QUERY_KEY,
+    queryFn: assetApi.getAll,
+  })
+}
+
+export function useCreateAsset() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (dto: CreateAssetDto) => assetApi.create(dto),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ASSET_QUERY_KEY })
+      toast.success('Thêm thiết bị thành công')
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Lỗi khi thêm thiết bị')
+    },
+  })
+}
+
+export function useUpdateAsset() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, dto }: { id: string; dto: UpdateAssetDto }) =>
+      assetApi.update(id, dto),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ASSET_QUERY_KEY })
+      toast.success('Cập nhật thiết bị thành công')
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Lỗi khi cập nhật')
+    },
+  })
+}
+
+export function useDeleteAsset() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => assetApi.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ASSET_QUERY_KEY })
+      toast.success('Xóa thiết bị thành công')
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Lỗi khi xóa')
+    },
+  })
+}
