@@ -235,14 +235,23 @@ export default function ProductionUpdatePage() {
     setSelectedTask(task)
     setUpdateForm({
       completedQuantity: String(task.actualQuantity || 0),
-      ngQuantity: "0",
+      ngQuantity: String(task.ngQuantity || 0),
       shift: "Ca Sáng",
       stopReasonCode: "",
       stopReasonName: "",
       stopDuration: "0",
       notes: "",
     })
-    setNgEntries([])
+    
+    // Map historical defects to ngEntries
+    setNgEntries((task.defects || []).map((d: any) => ({
+      id: d._id || `ng-${Date.now()}-${Math.random()}`,
+      time: d.createdAt ? new Date(d.createdAt).toLocaleTimeString("vi-VN") : "-",
+      quantity: d.quantity || 0,
+      reason: d.reason || "-",
+      note: d.note || ""
+    })))
+
     setStoppageEntries([])
     
     // Calculate initial running time from actualStartTime (fallback to createdAt if missing for in-progress)
@@ -765,12 +774,12 @@ export default function ProductionUpdatePage() {
 
                 <div className="border rounded-lg overflow-hidden mt-4">
                   <Table className="w-full text-xs">
-                    <TableHeader className="bg-slate-50">
+                    <TableHeader className="bg-slate-100">
                       <TableRow>
-                        <TableHead className="px-3 h-8 text-slate-500">STT</TableHead>
-                        <TableHead className="px-3 h-8 text-slate-500">Thời gian</TableHead>
-                        <TableHead className="px-3 h-8 text-slate-500">Số lượng</TableHead>
-                        <TableHead className="px-3 h-8 text-slate-500">Nguyên nhân</TableHead>
+                        <TableHead className="px-3 h-10 text-slate-800 font-bold border-b">STT</TableHead>
+                        <TableHead className="px-3 h-10 text-slate-800 font-bold border-b">Thời gian</TableHead>
+                        <TableHead className="px-3 h-10 text-slate-800 font-bold border-b">Số lượng</TableHead>
+                        <TableHead className="px-3 h-10 text-slate-800 font-bold border-b">Nguyên nhân</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>

@@ -62,32 +62,39 @@ export function LoginForm() {
     setIsLoading(true)
 
     try {
-      const response = await apiClient.post('/login', {
-        username: data.username, 
-        password: data.password
-      })
+      const response = await fetch('http://cloud.datainsight.vn:5010/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          email: data.username,
+          password: data.password
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error('Đăng nhập thất bại. Kiểm tra lại thông tin.');
+      }
+
+      const resJson = await response.json();
       
-      const resData = response.data || response;
-      const token = resData.token || resData.accessToken;
-      const refreshToken = resData.refreshToken;
+      const token = resJson?.data?.accessToken;
+      if (!token) throw new Error('Không nhận được token từ hệ thống');
+
+      const userAuthority = resJson.data?.user?.authority || 'USER';
 
       setAccessToken(token);
-      if (refreshToken) {
-        localStorage.setItem('refreshToken', refreshToken);
-      }
       document.cookie = "isLoggedIn=true; path=/; max-age=28800";
       
-      const decodedToken: any = jwtDecode(token)
-      const role = decodedToken.user ? decodedToken.user.role : decodedToken.role;
-      localStorage.setItem('role', role)
+      localStorage.setItem('role', userAuthority)
 
       setAuth({
-        id: decodedToken.id || '',
+        id: String(resJson.data?.user?.id || ''),
         username: data.username,
-        role: role,
+        role: userAuthority,
         token: token,
       })
-      localStorage.setItem('role', role)
 
       if (data.rememberMe) {
         localStorage.setItem('savedEmail', data.username)
@@ -100,10 +107,12 @@ export function LoginForm() {
       }
 
       toast.success('Đăng nhập thành công!', {
-         description: `Chào mừng bạn quay trở lại, quyền hệ thống: ${role}`,
+         description: `Vai trò hệ thống: ${userAuthority}`,
       })
       
-      if (role === 'CNVH') {
+      if (userAuthority === 'SYS_ADMIN') {
+          window.location.href = '/system/tenants';
+      } else if (userAuthority === 'CNVH') {
           window.location.href = '/dashboard/mobile';
       } else {
           window.location.href = '/dashboard';
@@ -111,7 +120,7 @@ export function LoginForm() {
 
     } catch (error: any) {
         console.error("Login failed: ", error);
-        toast.error('Lỗi kết nối máy chủ');
+        toast.error(error.message || 'Lỗi kết nối máy chủ');
     } finally {
       setIsLoading(false)
     }

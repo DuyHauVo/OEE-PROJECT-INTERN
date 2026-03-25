@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
@@ -84,7 +84,7 @@ const modules: NavModule[] = [
       { title: "Báo cáo sản xuất hàng ngày", href: "/reports/daily-production", icon: FileText },
       { title: "Báo cáo thống kê NG", href: "/reports/ng-statistics", icon: PieChart },
       { title: "Báo cáo ngừng máy", href: "/reports/machine-stoppage", icon: Pause },
-      { title: "Tỷ lệ máy chạy", href: "/reports/runtime-ratio", icon: Activity },
+      { title: "Tỷ lệ máy chạy", href: "/reports/machine-running-rate", icon: Activity },
       { title: "Báo cáo chỉ số OEE", href: "/reports/oee-index", icon: BarChart3 },
     ],
   },
@@ -104,6 +104,9 @@ const modules: NavModule[] = [
     icon: Settings,
     color: "bg-muted-foreground",
     items: [
+      { title: "Danh sách Khách thuê", href: "/system/tenant-list", icon: Shield },
+      { title: "Người dùng Khách thuê", href: "/system/tenants", icon: Users },
+      { title: "Quản lý người dùng (Demo)", href: "/system/users", icon: Users },
       { title: "DataHub", href: "/settings/datahub", icon: Network },
     ],
   },
@@ -114,6 +117,18 @@ export function Sidebar() {
   const pathname = usePathname()
   const [searchQuery, setSearchQuery] = useState("")
   const [expandedModules, setExpandedModules] = useState<string[]>(["master-data", "production", "reports"])
+  const [role, setRole] = useState<string | null>(null)
+
+  useEffect(() => {
+    setRole(localStorage.getItem('role'))
+  }, [])
+
+  const displayModules = role === 'SYS_ADMIN' 
+    ? modules.filter(m => m.id === 'settings').map(m => ({
+        ...m,
+        items: m.items.filter(item => ['/system/tenant-list', '/system/tenants', '/system/users'].includes(item.href))
+      }))
+    : modules;
 
   const toggleModule = (moduleId: string) => {
     setExpandedModules((prev) =>
@@ -134,7 +149,7 @@ export function Sidebar() {
   }
 
   // Auto-expand active module
-  const activeModuleId = modules.find((m) => isModuleActive(m))?.id
+  const activeModuleId = displayModules.find((m) => isModuleActive(m))?.id
   if (activeModuleId && !expandedModules.includes(activeModuleId)) {
     setExpandedModules((prev) => [...prev, activeModuleId])
   }
@@ -173,7 +188,7 @@ export function Sidebar() {
       {/* Navigation Modules */}
       <nav className="flex-1 overflow-y-auto px-2 pb-4">
         <div className="space-y-1">
-          {modules.map((module) => {
+          {displayModules.map((module) => {
             const isExpanded = expandedModules.includes(module.id)
             const isActive = isModuleActive(module)
             const ModuleIcon = module.icon

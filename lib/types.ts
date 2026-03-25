@@ -280,3 +280,22 @@ export interface WeeklyPlanMachine {
   schedule: Record<string, WeeklyPlanScheduleItem[]>
 }
 
+// ==================== Downtime Types ====================
+
+export interface DowntimeInterval {
+  startTime: string
+  endTime: string
+}
+
+export interface Downtime {
+  id: string
+  _id?: string
+  key: string
+  deviceName: string
+  date: string
+  interval: DowntimeInterval[]
+  reasonName: string
+  createdAt?: string
+  updatedAt?: string
+}
+

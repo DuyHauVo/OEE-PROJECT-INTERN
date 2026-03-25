@@ -50,6 +50,7 @@ interface DataTableProps<T> {
   exportFileName?: string
   displayKey?: keyof T
   secondaryKey?: keyof T
+  hideToolbar?: boolean
 }
 
 export function DataTable<T extends { id: string }>({
@@ -65,6 +66,7 @@ export function DataTable<T extends { id: string }>({
   exportFileName = "data",
   displayKey,
   secondaryKey,
+  hideToolbar = false,
 }: DataTableProps<T>) {
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set())
@@ -176,35 +178,37 @@ export function DataTable<T extends { id: string }>({
   return (
     <div className="space-y-4">
       {/* Toolbar */}
-      <div className="flex items-center justify-between">
-        <Input
-          type="search"
-          placeholder={searchPlaceholder}
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-64"
-        />
-        <div className="flex items-center gap-2">
-          {showImportExport && (
-            <>
-              <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
-                <Upload className="h-4 w-4 mr-2" />
-                Nhập File
+      {!hideToolbar && (
+        <div className="flex items-center justify-between">
+          <Input
+            type="search"
+            placeholder={searchPlaceholder}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-64"
+          />
+          <div className="flex items-center gap-2">
+            {showImportExport && (
+              <>
+                <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
+                  <Upload className="h-4 w-4 mr-2" />
+                  Nhập File
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setExportDialogOpen(true)}>
+                  <Download className="h-4 w-4 mr-2" />
+                  Xuất File
+                </Button>
+              </>
+            )}
+            {onAdd && (
+              <Button size="sm" className="bg-primary" onClick={onAdd}>
+                <Plus className="h-4 w-4 mr-2" />
+                Thêm Mới
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setExportDialogOpen(true)}>
-                <Download className="h-4 w-4 mr-2" />
-                Xuất File
-              </Button>
-            </>
-          )}
-          {onAdd && (
-            <Button size="sm" className="bg-primary" onClick={onAdd}>
-              <Plus className="h-4 w-4 mr-2" />
-              Thêm Mới
-            </Button>
-          )}
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Table */}
       <div className="border rounded-lg overflow-hidden">
@@ -226,8 +230,8 @@ export function DataTable<T extends { id: string }>({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {paginatedData.map((item) => (
-              <TableRow key={item.id}>
+            {paginatedData.map((item, index) => (
+              <TableRow key={item.id ? String(item.id) : `row-${index}`}>
                 <TableCell>
                   <Checkbox
                     checked={selectedItems.has(item.id)}

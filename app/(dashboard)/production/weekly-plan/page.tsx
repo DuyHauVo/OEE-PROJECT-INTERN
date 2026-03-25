@@ -30,7 +30,8 @@ import { Device, ProductionTask } from "@/lib/types"
 import { toast } from "sonner"
 import { Loader2, FileSpreadsheet, FileText, Settings, Pencil, ClipboardList, GripVertical, Calendar, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
-import { format, startOfWeek, addDays, isSameDay, parseISO } from "date-fns"
+import { format, startOfWeek, addDays, isSameDay, parseISO, differenceInDays } from "date-fns"
+
 
 // Utility function to get week dates
 const getWeekDateRange = (referenceDate: Date) => {
@@ -219,7 +220,8 @@ export default function WeeklyPlanPage() {
   }, [])
 
   // Handle drop
-  const handleDrop = useCallback((e: React.DragEvent, targetMachineId: string, toDate: string) => {
+  const handleDrop = useCallback(async (e: React.DragEvent, targetMachineId: string, targetMachineCode: string, targetMachineName: string, toDate: string) => {
+
     e.preventDefault()
     setDragOverCell(null)
 
@@ -233,7 +235,61 @@ export default function WeeklyPlanPage() {
       return
     }
 
+    // Identify target date index to calculate its full YYYY-MM-DD
+    const dayIndex = weekDates.findIndex(wd => wd.date === toDate)
+    const fromDayIndex = weekDates.findIndex(wd => wd.date === fromDate)
+    if (dayIndex === -1 || fromDayIndex === -1) {
+      setDraggedItem(null)
+      return
+    }
 
+    // Identify original task for multi-day shift calculation
+    const originalTask = taskList.find(t => (t._id || t.id) === item.id)
+    if (!originalTask) {
+      setDraggedItem(null)
+      return
+    }
+
+    // Calculate full dates
+    const dropFullDate = addDays(currentWeekStart, dayIndex)
+    const fromFullDate = addDays(currentWeekStart, fromDayIndex)
+    const newDateStr = format(dropFullDate, "yyyy-MM-dd")
+
+    // Multi-day block shift logic: shift start/end by the same offset
+    const offsetDays = differenceInDays(dropFullDate, fromFullDate)
+    
+    let updatedStartDate = originalTask.startDate || originalTask.date
+    let updatedEndDate = originalTask.endDate || updatedStartDate
+
+    if (offsetDays !== 0) {
+      updatedStartDate = format(addDays(parseISO(updatedStartDate), offsetDays), "yyyy-MM-dd")
+      updatedEndDate = format(addDays(parseISO(updatedEndDate), offsetDays), "yyyy-MM-dd")
+    }
+
+
+    // Persist to backend
+    try {
+      await updateMutation.mutateAsync({
+        id: item.id,
+        dto: {
+          date: newDateStr,
+          startDate: updatedStartDate,
+          endDate: updatedEndDate,
+          key: targetMachineCode, // also allows changing machine
+          deviceName: targetMachineName, // Ensure required field for backend
+        }
+      })
+      toast.success("Đã cập nhật kế hoạch")
+    } catch (error) {
+      toast.error("Không thể cập nhật kế hoạch")
+      console.error("Drop update error:", error)
+      // If error, we don't update local state or we should revert? 
+      // Actually derivedMachines will re-sync from taskList anyway
+      setDraggedItem(null)
+      return
+    }
+
+    // Local UI update (optional but makes it smoother)
     setLocalMachines((prevMachines: Machine[]) => {
       return prevMachines.map((machine: Machine) => {
         const newSchedule = { ...machine.schedule }
@@ -257,7 +313,9 @@ export default function WeeklyPlanPage() {
     })
 
     setDraggedItem(null)
-  }, [draggedItem])
+  }, [draggedItem, weekDates, currentWeekStart, updateMutation])
+
+
 
   // Handle drag end
   const handleDragEnd = useCallback(() => {
@@ -268,12 +326,13 @@ export default function WeeklyPlanPage() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case "completed": return "bg-emerald-50 border-emerald-300 text-emerald-700"
-      case "in-progress": return "bg-blue-50 border-blue-300 text-blue-700"
+      case "in-progress": return "bg-amber-50 border-amber-300 text-amber-700"
       case "paused": return "bg-orange-50 border-orange-300 text-orange-700"
-      case "pending": return "bg-amber-50 border-amber-300 text-amber-700"
+      case "pending": return "bg-red-50 border-red-300 text-red-700"
       default: return "bg-muted border-border text-muted-foreground"
     }
   }
+
 
   // Calculate SL MỤC TIÊU and SL HOÀN THÀNH per day column
   const getDayTotals = (dateStr: string) => {
@@ -327,7 +386,7 @@ export default function WeeklyPlanPage() {
             <span>Đã hoàn thành</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 bg-blue-50 border border-blue-300 rounded" />
+            <div className="w-4 h-4 bg-amber-50 border border-amber-300 rounded" />
             <span>Đang thực hiện</span>
           </div>
           <div className="flex items-center gap-2">
@@ -335,9 +394,10 @@ export default function WeeklyPlanPage() {
             <span>Đang tạm dừng</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 bg-amber-50 border border-amber-300 rounded" />
-            <span>Chờ thực hiện</span>
+            <div className="w-4 h-4 bg-red-50 border border-red-300 rounded" />
+            <span>Chưa thực hiện</span>
           </div>
+
           <div className="flex items-center gap-2 ml-4">
             <span className="font-bold text-slate-900">KH</span>
             <span>Mục tiêu</span>
@@ -462,8 +522,9 @@ export default function WeeklyPlanPage() {
                           )}
                           onDragOver={(e) => handleDragOver(e, machine.id, date.date)}
                           onDragLeave={handleDragLeave}
-                          onDrop={(e) => handleDrop(e, machine.id, date.date)}
+                          onDrop={(e) => handleDrop(e, machine.id, machine.code, machine.name, date.date)}
                         >
+
                           {items.map((item) => (
                             <TaskCard
                               key={item.id}
@@ -725,14 +786,15 @@ export default function WeeklyPlanPage() {
                       <span className="text-xs font-medium px-2 py-1 rounded-full border border-emerald-300 bg-emerald-50 text-emerald-700">Đã hoàn thành</span>
                     )}
                     {job.status === "in-progress" && (
-                      <span className="text-xs font-medium px-2 py-1 rounded-full border border-blue-300 bg-blue-50 text-blue-700">Đang thực hiện</span>
+                      <span className="text-xs font-medium px-2 py-1 rounded-full border border-amber-300 bg-amber-50 text-amber-700">Đang thực hiện</span>
                     )}
                     {job.status === "paused" && (
                       <span className="text-xs font-medium px-2 py-1 rounded-full border border-orange-300 bg-orange-50 text-orange-700">Đang tạm dừng</span>
                     )}
                     {job.status === "pending" && (
-                      <span className="text-xs font-medium px-2 py-1 rounded-full border border-amber-300 bg-amber-50 text-amber-600">Chờ thực hiện</span>
+                      <span className="text-xs font-medium px-2 py-1 rounded-full border border-red-300 bg-red-50 text-red-700">Chưa thực hiện</span>
                     )}
+
                   </div>
                   {/* Date range */}
                   <div className="text-xs text-slate-400 text-right shrink-0 w-20">
