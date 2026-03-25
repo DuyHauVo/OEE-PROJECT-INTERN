@@ -67,15 +67,11 @@
   --status-running: oklch(0.55 0.18 145);
   --status-running-foreground: oklch(0.98 0.02 145);
   --status-idle: oklch(0.75 0.15 85);
-  --status-pending: oklch(0.75 0.15 85);
   --status-idle-foreground: oklch(0.22 0.05 85);
-  --status-pending-foreground: oklch(0.22 0.05 85);
   --status-stopped: oklch(0.55 0.22 25);
   --status-stopped-foreground: oklch(0.98 0.01 25);
   --status-maintenance: oklch(0.50 0.14 245);
   --status-maintenance-foreground: oklch(0.98 0.01 245);
-  --status-completed: oklch(0.55 0.18 145); /* Same as running/green */
-  --status-completed-foreground: oklch(0.98 0.02 145);
 
   /* OEE Gauge Thresholds */
   --oee-excellent: oklch(0.55 0.18 145);
@@ -135,15 +131,11 @@
   --status-running: oklch(0.68 0.2 145);
   --status-running-foreground: oklch(0.15 0.03 145);
   --status-idle: oklch(0.78 0.17 85);
-  --status-pending: oklch(0.78 0.17 85);
   --status-idle-foreground: oklch(0.18 0.05 85);
-  --status-pending-foreground: oklch(0.18 0.05 85);
   --status-stopped: oklch(0.62 0.24 25);
   --status-stopped-foreground: oklch(0.13 0.01 25);
   --status-maintenance: oklch(0.65 0.15 225);
   --status-maintenance-foreground: oklch(0.13 0.015 225);
-  --status-completed: oklch(0.68 0.2 145);
-  --status-completed-foreground: oklch(0.15 0.03 145);
 
   /* OEE Gauge - Dark */
   --oee-excellent: oklch(0.68 0.2 145);
@@ -205,10 +197,6 @@
   --color-status-stopped-foreground: var(--status-stopped-foreground);
   --color-status-maintenance: var(--status-maintenance);
   --color-status-maintenance-foreground: var(--status-maintenance-foreground);
-  --color-status-completed: var(--status-completed);
-  --color-status-completed-foreground: var(--status-completed-foreground);
-  --color-status-pending: var(--status-pending);
-  --color-status-pending-foreground: var(--status-pending-foreground);
   --color-oee-excellent: var(--oee-excellent);
   --color-oee-good: var(--oee-good);
   --color-oee-poor: var(--oee-poor);

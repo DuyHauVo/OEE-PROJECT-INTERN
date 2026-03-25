@@ -43,6 +43,10 @@ export default function FilterBar({
     .toISOString()
     .split("T")[0]
 
+  const getDisplayLabel = () => {
+    return displayMode === "percentage" ? "Hiển thị %" : "Hiển thị giờ"
+  }
+
   return (
     <Card className="p-4 border-slate-200">
       <div className="flex items-end gap-4 flex-wrap">

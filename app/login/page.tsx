@@ -1,0 +1,18 @@
+import { AuthForm } from "@/components/auth-form"
+import { LoginForm } from "@/features/auth/components/LoginForm"
+
+export default function LoginPage() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-black p-4">
+      <div className="w-full max-w-md space-y-8">
+        <div className="text-center">
+          <h2 className="text-3xl font-bold text-white tracking-tight">OEE Management</h2>
+          <p className="mt-2 text-zinc-400">Đăng nhập tài khoản của bạn</p>
+        </div>
+        <div className="mt-8 bg-zinc-900/50 p-8 rounded-2xl border border-zinc-800 shadow-2xl backdrop-blur-xl">
+          <LoginForm />
+        </div>
+      </div>
+    </div>
+  )
+}
