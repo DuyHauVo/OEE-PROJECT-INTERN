@@ -7,6 +7,7 @@ import { useProductionStore } from "@/features/production/store/production.store
 import { TaskDetailModal } from "@/components/oee/task-detail-modal"
 import { StartSuccessDialog } from "@/components/oee/start-success-dialog"
 import { OEEMetricsCard } from "@/components/oee/oee-metrics-card"
+import { ProductionUpdateDialog } from "@/components/oee/production-update-dialog"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -29,7 +30,7 @@ import {
 } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import type { ProductionAssignment } from "@/lib/types"
-import { useEquipmentCatalog } from "@/features/products/hooks/useProductsCatalog"
+import { useAssets } from "@/features/asset/hooks/useAssets"
 import { useStoppageReasons } from "@/features/stoppage-reasons/hooks/useStoppageReasons"
 import { useNgReasons } from "@/features/ng-reasons/hooks/useNgReasons"
 import { useWorkShifts } from "@/features/work-shifts/hooks/useWorkShifts"
@@ -49,7 +50,7 @@ export default function TaskSelectionPage() {
   const router = useRouter()
   const { tasks: contextTasks, updateTask, updateProductionData } = useAssignments()
   const productionStore = useProductionStore()
-  const { data: equipment = [] } = useEquipmentCatalog()
+  const { data: equipment = [] } = useAssets()
   const { data: stoppageReasons = [] } = useStoppageReasons()
   const { data: ngReasons = [] } = useNgReasons()
   const { data: workShifts = [] } = useWorkShifts()
@@ -890,8 +891,62 @@ export default function TaskSelectionPage() {
         onUpdateProduction={openUpdateFromSuccess}
       />
 
+      <ProductionUpdateDialog
+        open={updateDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) setIsRunning(false)
+          setUpdateDialogOpen(open)
+        }}
+        selectedTask={selectedTask || null}
+        ngReasons={ngReasons}
+        stoppageReasons={stoppageReasons}
+        onSave={(payload) => {
+          if (!selectedTask) return
+          const updateRecord = {
+            id: String(Date.now()),
+            timestamp: new Date().toLocaleString("vi-VN"),
+            jobId: selectedTask?.jobId || "",
+            equipmentName: selectedTask?.equipmentName || "",
+            productCode: selectedTask?.productCode || "",
+            process: selectedTask?.process || "",
+            shift: "Ca Sáng",
+            completedQuantity: payload.cumulativeQuantity,
+            ngQuantity: payload.ngQuantity,
+            stopReasonCode: "",
+            stopReasonName: payload.stoppageEntries[payload.stoppageEntries.length - 1]?.reason || "",
+            stopDuration: 0,
+            notes: "",
+          }
+          productionStore.addProgressLog(updateRecord)
+          if (selectedTask.targetQuantity && payload.cumulativeQuantity >= selectedTask.targetQuantity) {
+            updateTask(selectedTask.id, { status: "completed" })
+          }
+          updateProductionData(selectedTask.id, {
+            taskId: selectedTask.id,
+            cumulativeQuantity: payload.cumulativeQuantity,
+            ngQuantity: payload.ngQuantity,
+          })
+          const existingUpdates = JSON.parse(localStorage.getItem("productionUpdates") || "[]")
+          localStorage.setItem("productionUpdates", JSON.stringify([updateRecord, ...existingUpdates]))
+          setIsRunning(false)
+          setUpdateDialogOpen(false)
+          router.push("/production/update")
+        }}
+        onComplete={(payload) => {
+          if (!selectedTask) return
+          updateTask(selectedTask.id, { status: "completed" })
+          updateProductionData(selectedTask.id, {
+            taskId: selectedTask.id,
+            cumulativeQuantity: payload.cumulativeQuantity,
+            ngQuantity: payload.ngQuantity,
+          })
+          setCompletionSuccessDialogOpen(true)
+          setIsRunning(false)
+        }}
+      />
+
       {/* Production Update Dialog (Hình 4) */}
-      <Dialog open={updateDialogOpen} onOpenChange={(open) => { if (!open) setIsRunning(false); setUpdateDialogOpen(open) }}>
+      <Dialog open={false && updateDialogOpen} onOpenChange={(open) => { if (!open) setIsRunning(false); setUpdateDialogOpen(open) }}>
         <DialogContent className="sm:max-w-6xl max-h-[95vh] overflow-y-auto p-0">
           {/* Header */}
           <DialogHeader className="bg-slate-800 text-white px-6 py-3 sticky top-0 z-10">

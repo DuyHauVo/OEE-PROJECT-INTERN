@@ -1,11 +1,17 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { useProducts } from "@/features/products/hooks/useProductsCatalog"
+import { useMemo, useState } from "react"
+import {
+  useCreateProduct,
+  useDeleteProduct,
+  useProducts,
+  useUpdateProduct,
+} from "@/features/products/hooks/useProductsCatalog"
 import { MasterDataLayout } from "@/components/oee/master-data-layout"
 import { DataTable, type Column } from "@/components/oee/data-table"
 import { FormDialog, type FormField } from "@/components/oee/form-dialog"
 import { DeleteDialog } from "@/components/oee/delete-dialog"
+import { Badge } from "@/components/ui/badge"
 import type { Product } from "@/lib/types"
 import { Package } from "lucide-react"
 
@@ -26,6 +32,22 @@ const columns: Column<Product>[] = [
   {
     key: "description",
     header: "MÔ TẢ",
+  },
+  {
+    key: "status",
+    header: "TRẠNG THÁI",
+    render: (item) => (
+      <Badge
+        variant="outline"
+        className={
+          item.status === "ACTIVE"
+            ? "text-status-running border-status-running/30 bg-status-running/10"
+            : "text-destructive border-destructive/30 bg-destructive/10"
+        }
+      >
+        {item.status === "ACTIVE" ? "Hoạt động" : "Ngừng hoạt động"}
+      </Badge>
+    ),
   },
 ]
 
@@ -69,18 +91,18 @@ const formFields: FormField[] = [
     type: "select",
     required: true,
     options: [
-      { value: "active", label: "Hoạt động" },
-      { value: "inactive", label: "Ngừng hoạt động" },
+      { value: "ACTIVE", label: "Hoạt động" },
+      { value: "INACTIVE", label: "Ngừng hoạt động" },
     ],
   },
 ]
 
 export default function ProductsPage() {
   const { data: productsData } = useProducts()
-  const [products, setProducts] = useState<Product[]>([])
-  useEffect(() => {
-    if (productsData) setProducts(productsData)
-  }, [productsData])
+  const createProductMutation = useCreateProduct()
+  const updateProductMutation = useUpdateProduct()
+  const deleteProductMutation = useDeleteProduct()
+  const products = useMemo(() => productsData ?? [], [productsData])
   const [formOpen, setFormOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<Product | null>(null)
@@ -101,29 +123,30 @@ export default function ProductsPage() {
     setDeleteOpen(true)
   }
 
-  const handleSubmit = (data: Record<string, unknown>) => {
+  const handleSubmit = async (data: Record<string, unknown>) => {
+    const payload = {
+      code: String(data.code),
+      name: String(data.name),
+      unit: String(data.unit),
+      description: String(data.description || ""),
+      status: (data.status as "ACTIVE" | "INACTIVE") || "ACTIVE",
+    }
+
     if (editingItem) {
-      setProducts((prev) =>
-        prev.map((item) =>
-          item.id === editingItem.id ? ({ ...item, ...data } as Product) : item
-        )
-      )
+      await updateProductMutation.mutateAsync({
+        id: editingItem.id,
+        dto: payload,
+      })
     } else {
-      const newItem: Product = {
-        id: `prod-${Date.now()}`,
-        code: String(data.code),
-        name: String(data.name),
-        unit: String(data.unit),
-        description: String(data.description || ""),
-        status: data.status as "active" | "inactive",
-      }
-      setProducts((prev) => [...prev, newItem])
+      await createProductMutation.mutateAsync(payload)
     }
   }
 
   const handleConfirmDelete = async () => {
     if (deletingItem) {
-      setProducts((prev) => prev.filter((item) => item.id !== deletingItem.id))
+      await deleteProductMutation.mutateAsync(deletingItem.id)
+      setDeleteOpen(false)
+      setDeletingItem(null)
     }
   }
 

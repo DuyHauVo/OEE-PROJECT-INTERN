@@ -66,7 +66,7 @@ export interface Product {
   name: string
   unit: string
   description: string
-  status: 'active' | 'inactive'
+  status: 'ACTIVE' | 'INACTIVE'
 }
 
 export interface StoppageReason {
@@ -116,6 +116,7 @@ export interface WorkSchedule {
 export interface ProductionAssignment {
   id: string
   jobId: string
+  parentJobId?: string
   equipmentId: string
   equipmentName: string
   productId: string

@@ -16,6 +16,7 @@ interface TaskCardProps {
   onDragStart?: (e: React.DragEvent) => void
   onDragEnd?: (e: React.DragEvent) => void
   onClick?: () => void
+  readOnly?: boolean
 }
 
 const getStatusStyles = (status: string) => {
@@ -73,17 +74,19 @@ export function TaskCard({
   onDragStart,
   onDragEnd,
   onClick,
+  readOnly = false,
 }: TaskCardProps) {
   const styles = getStatusStyles(status)
 
   return (
     <div
-      draggable
+      draggable={!readOnly}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onClick={onClick}
       className={cn(
-        "p-3 rounded border-l-4 text-xs mb-2 group relative cursor-grab active:cursor-grabbing transition-all",
+        "p-3 rounded border-l-4 text-xs mb-2 group relative transition-all",
+        readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
         styles.container,
         isDragging && "opacity-50 scale-95",
         isDragOver && "ring-2 ring-offset-2 ring-blue-400"
@@ -92,11 +95,13 @@ export function TaskCard({
       {/* Header with Job ID and Icons */}
       <div className="flex items-center gap-1 mb-2 justify-between">
         <div className="flex items-center gap-1">
-          <GripVertical className="h-3 w-3 opacity-40 group-hover:opacity-100 transition-opacity cursor-grab" />
+          {!readOnly && (
+            <GripVertical className="h-3 w-3 opacity-40 group-hover:opacity-100 transition-opacity cursor-grab" />
+          )}
           <span className={styles.indicator}>{getStatusIcon(status)}</span>
           <span className="font-semibold text-slate-900">{jobId}</span>
         </div>
-        <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+        {!readOnly && <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />}
       </div>
 
       {/* Product Code and Process */}

@@ -1,15 +1,14 @@
 "use client"
 
-import { useState, useCallback, useEffect } from "react"
-import { useWeeklyPlanMachinesMock } from "@/features/production/hooks/useProductionMock"
+import { useMemo, useState } from "react"
 import { TaskCard } from "@/components/oee/task-card"
 import { JobDetailModal } from "@/components/oee/job-detail-modal"
 import { KPISummary } from "@/components/oee/kpi-summary"
 import { useAssignments } from "@/hooks/use-assignments"
+import { useAssets } from "@/features/asset/hooks/useAssets"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { Input } from "@/components/ui/input"
 import {
   Dialog,
   DialogContent,
@@ -18,35 +17,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
-import { FileSpreadsheet, FileText, Settings, Pencil, ClipboardList, GripVertical, Calendar, CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react"
+import { FileSpreadsheet, FileText, Settings, ClipboardList, Calendar, CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react"
 import Link from "next/link"
 
-// Utility function to get week dates
-const getWeekDateRange = (referenceDate: Date) => {
-  const date = new Date(referenceDate)
-  const day = date.getDay()
-  // Get Monday of the week (day 1 is Monday in our case)
-  const diff = date.getDate() - day + (day === 0 ? -6 : 1)
-  const monday = new Date(date.setDate(diff))
-  
-  const weekDates = []
-  const dayNames = ["TH.2", "TH.3", "TH.4", "TH.5", "TH.6", "TH.7", "CN"]
-  
-  for (let i = 0; i < 7; i++) {
-    const currentDate = new Date(monday)
-    currentDate.setDate(monday.getDate() + i)
-    const isToday = currentDate.toDateString() === new Date().toDateString()
-    weekDates.push({
-      day: dayNames[i],
-      date: `${String(currentDate.getDate()).padStart(2, '0')}/${String(currentDate.getMonth() + 1).padStart(2, '0')}`,
-      isToday,
-    })
-  }
-  
-  return weekDates
-}
-
-// Type for schedule item
 interface ScheduleItem {
   id: string
   jobId: string
@@ -61,138 +34,201 @@ interface Machine {
   id: string
   name: string
   code: string
-  status: string
+  status: "running" | "idle" | "has-job"
   schedule: Record<string, ScheduleItem[]>
 }
 
-const summary = {
-  total: 8,
-  completed: 2,
-  inProgress: 3,
-  pending: 3,
+interface DateColumn {
+  key: string
+  dayLabel: string
+  displayDate: string
+  isToday: boolean
+}
+
+const DAY_NAMES = ["CN", "TH.2", "TH.3", "TH.4", "TH.5", "TH.6", "TH.7"]
+
+const toDateKey = (date: Date) => date.toISOString().split("T")[0]
+
+const toDateDisplay = (date: Date) =>
+  `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}`
+
+const parseDate = (dateLike: string) => {
+  const parsed = new Date(dateLike)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
+}
+
+const getWeekStart = (referenceDate: Date) => {
+  const date = new Date(referenceDate)
+  const day = date.getDay()
+  const diff = date.getDate() - day + (day === 0 ? -6 : 1)
+  date.setDate(diff)
+  date.setHours(0, 0, 0, 0)
+  return date
+}
+
+const getDateRangeKeys = (start: Date, end: Date) => {
+  const keys: string[] = []
+  const cursor = new Date(start)
+  cursor.setHours(0, 0, 0, 0)
+  const endDate = new Date(end)
+  endDate.setHours(0, 0, 0, 0)
+
+  let guard = 0
+  while (cursor <= endDate && guard < 370) {
+    keys.push(toDateKey(cursor))
+    cursor.setDate(cursor.getDate() + 1)
+    guard += 1
+  }
+  return keys
+}
+
+const buildWeekColumns = (weekStart: Date): DateColumn[] =>
+  Array.from({ length: 7 }, (_, idx) => {
+    const date = new Date(weekStart)
+    date.setDate(weekStart.getDate() + idx)
+    return {
+      key: toDateKey(date),
+      dayLabel: DAY_NAMES[date.getDay()],
+      displayDate: toDateDisplay(date),
+      isToday: toDateKey(date) === toDateKey(new Date()),
+    }
+  })
+
+const buildMonthColumns = (monthAnchor: Date): DateColumn[] => {
+  const year = monthAnchor.getFullYear()
+  const month = monthAnchor.getMonth()
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  return Array.from({ length: daysInMonth }, (_, idx) => {
+    const date = new Date(year, month, idx + 1)
+    return {
+      key: toDateKey(date),
+      dayLabel: DAY_NAMES[date.getDay()],
+      displayDate: toDateDisplay(date),
+      isToday: toDateKey(date) === toDateKey(new Date()),
+    }
+  })
+}
+
+const normalizeStatus = (status?: string): ScheduleItem["status"] => {
+  if (status === "completed") return "completed"
+  if (status === "in-progress") return "in-progress"
+  return "pending"
 }
 
 export default function WeeklyPlanPage() {
   const { tasks } = useAssignments()
-  const { data: weeklyPlanMachinesData } = useWeeklyPlanMachinesMock()
+  const { data: assets = [] } = useAssets()
 
-  // Calendar view states
-  const [currentWeekStart, setCurrentWeekStart] = useState<Date>(() => {
-    const today = new Date()
-    const day = today.getDay()
-    const diff = today.getDate() - day + (day === 0 ? -6 : 1)
-    return new Date(today.setDate(diff))
-  })
-  
-  const [weekDates, setWeekDates] = useState(getWeekDateRange(currentWeekStart))
-  const [machines, setMachines] = useState<Machine[]>([])
-  useEffect(() => {
-    if (weeklyPlanMachinesData) {
-      setMachines(weeklyPlanMachinesData as Machine[])
-    }
-  }, [weeklyPlanMachinesData])
+  const [currentDate, setCurrentDate] = useState<Date>(new Date())
   const [viewMode, setViewMode] = useState<"week" | "month">("week")
-  const [editItem, setEditItem] = useState<any>(null)
-  const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [jobDetailModalOpen, setJobDetailModalOpen] = useState(false)
   const [selectedJobDetail, setSelectedJobDetail] = useState<any>(null)
-  const [editFormData, setEditFormData] = useState<any>({})
-  const [draggedItem, setDraggedItem] = useState<{ machineId: string; fromDate: string; item: ScheduleItem } | null>(null)
-  const [dragOverCell, setDragOverCell] = useState<{ machineId: string; date: string } | null>(null)
-
-  // Task detail modal state
   const [selectedTask, setSelectedTask] = useState<any>(null)
   const [taskDetailModalOpen, setTaskDetailModalOpen] = useState(false)
 
-  // Update week dates when currentWeekStart changes
-  useEffect(() => {
-    setWeekDates(getWeekDateRange(currentWeekStart))
-  }, [currentWeekStart])
+  const currentWeekStart = useMemo(() => getWeekStart(currentDate), [currentDate])
+  const weekDates = useMemo(() => buildWeekColumns(currentWeekStart), [currentWeekStart])
+  const monthDates = useMemo(() => buildMonthColumns(currentDate), [currentDate])
+  const visibleDates = viewMode === "week" ? weekDates : monthDates
+  const visibleDateSet = useMemo(() => new Set(visibleDates.map((d) => d.key)), [visibleDates])
 
-  // Handle week navigation
-  const handlePreviousWeek = () => {
-    const previousWeek = new Date(currentWeekStart)
-    previousWeek.setDate(previousWeek.getDate() - 7)
-    setCurrentWeekStart(previousWeek)
-  }
+  const machines = useMemo<Machine[]>(() => {
+    const scheduleByMachine = new Map<string, Machine>()
 
-  const handleNextWeek = () => {
-    const nextWeek = new Date(currentWeekStart)
-    nextWeek.setDate(nextWeek.getDate() + 7)
-    setCurrentWeekStart(nextWeek)
-  }
-
-  // Get formatted week range for display
-  const getWeekRangeDisplay = () => {
-    const startDate = weekDates[0].date
-    const endDate = weekDates[6].date
-    return `${startDate} - ${endDate}`
-  }
-
-  // Handle drag start
-  const handleDragStart = useCallback((e: React.DragEvent, machineId: string, fromDate: string, item: ScheduleItem) => {
-    setDraggedItem({ machineId, fromDate, item })
-    e.dataTransfer.effectAllowed = "move"
-    e.dataTransfer.setData("text/plain", item.id)
-  }, [])
-
-  // Handle drag over
-  const handleDragOver = useCallback((e: React.DragEvent, machineId: string, date: string) => {
-    e.preventDefault()
-    e.dataTransfer.dropEffect = "move"
-    setDragOverCell({ machineId, date })
-  }, [])
-
-  // Handle drag leave
-  const handleDragLeave = useCallback(() => {
-    setDragOverCell(null)
-  }, [])
-
-  // Handle drop
-  const handleDrop = useCallback((e: React.DragEvent, targetMachineId: string, toDate: string) => {
-    e.preventDefault()
-    setDragOverCell(null)
-
-    if (!draggedItem) return
-    
-    const { machineId: fromMachineId, fromDate, item } = draggedItem
-
-    // Don't do anything if dropped on the same cell
-    if (fromMachineId === targetMachineId && fromDate === toDate) {
-      setDraggedItem(null)
-      return
-    }
-
-    setMachines(prevMachines => {
-      return prevMachines.map(machine => {
-        const newSchedule = { ...machine.schedule }
-
-        // Remove from source (if this is the source machine)
-        if (machine.id === fromMachineId && newSchedule[fromDate]) {
-          newSchedule[fromDate] = newSchedule[fromDate].filter(i => i.id !== item.id)
-        }
-
-        // Add to target (if this is the target machine)
-        if (machine.id === targetMachineId) {
-          const existingItems = newSchedule[toDate] || []
-          // Check if item already exists in target
-          if (!existingItems.some(i => i.id === item.id)) {
-            newSchedule[toDate] = [...existingItems, item]
-          }
-        }
-
-        return { ...machine, schedule: newSchedule }
+    assets.forEach((asset) => {
+      scheduleByMachine.set(asset.id, {
+        id: asset.id,
+        name: asset.name,
+        code: asset.code,
+        status: "idle",
+        schedule: {},
       })
     })
 
-    setDraggedItem(null)
-  }, [draggedItem])
+    tasks.forEach((task) => {
+      const machine = scheduleByMachine.get(task.equipmentId)
+      if (!machine) return
+      const start = parseDate(task.startDate)
+      const end = parseDate(task.endDate)
+      if (!start || !end || end < start) return
 
-  // Handle drag end
-  const handleDragEnd = useCallback(() => {
-    setDraggedItem(null)
-    setDragOverCell(null)
-  }, [])
+      const assignmentDays = getDateRangeKeys(start, end)
+      const mappedStatus = normalizeStatus(task.status)
+      const completedQty =
+        mappedStatus === "completed" ? task.targetQuantity : mappedStatus === "in-progress" ? 0 : 0
+
+      assignmentDays.forEach((dateKey) => {
+        if (!machine.schedule[dateKey]) machine.schedule[dateKey] = []
+        machine.schedule[dateKey].push({
+          id: task.id,
+          jobId: task.jobId,
+          productCode: task.productCode,
+          process: task.process,
+          targetQty: task.targetQuantity,
+          completedQty,
+          status: mappedStatus,
+        })
+      })
+    })
+
+    scheduleByMachine.forEach((machine) => {
+      const allItems = Object.values(machine.schedule).flat()
+      if (allItems.some((item) => item.status === "in-progress")) {
+        machine.status = "running"
+      } else if (allItems.length > 0) {
+        machine.status = "has-job"
+      }
+    })
+
+    return Array.from(scheduleByMachine.values()).sort((a, b) => a.code.localeCompare(b.code))
+  }, [assets, tasks])
+
+  const displayMachines = useMemo<Machine[]>(() => {
+    return machines.map((machine) => {
+      const filteredSchedule: Record<string, ScheduleItem[]> = {}
+      Object.entries(machine.schedule).forEach(([dateKey, items]) => {
+        if (visibleDateSet.has(dateKey)) {
+          filteredSchedule[dateKey] = items
+        }
+      })
+      const allItems = Object.values(filteredSchedule).flat()
+      const status: Machine["status"] = allItems.some((item) => item.status === "in-progress")
+        ? "running"
+        : allItems.length > 0
+        ? "has-job"
+        : "idle"
+      return { ...machine, status, schedule: filteredSchedule }
+    })
+  }, [machines, visibleDateSet])
+
+  const handlePrevious = () => {
+    const nextDate = new Date(currentDate)
+    if (viewMode === "week") {
+      nextDate.setDate(nextDate.getDate() - 7)
+    } else {
+      nextDate.setMonth(nextDate.getMonth() - 1)
+    }
+    setCurrentDate(nextDate)
+  }
+
+  const handleNext = () => {
+    const nextDate = new Date(currentDate)
+    if (viewMode === "week") {
+      nextDate.setDate(nextDate.getDate() + 7)
+    } else {
+      nextDate.setMonth(nextDate.getMonth() + 1)
+    }
+    setCurrentDate(nextDate)
+  }
+
+  const getRangeDisplay = () => {
+    if (viewMode === "week") {
+      const startDate = weekDates[0]?.displayDate
+      const endDate = weekDates[6]?.displayDate
+      return `${startDate} - ${endDate}/${currentWeekStart.getFullYear()}`
+    }
+    return `Tháng ${currentDate.getMonth() + 1}/${currentDate.getFullYear()}`
+  }
 
   // Helper function to map task status to display label
   const getStatusDisplay = (status: string) => {
@@ -210,26 +246,15 @@ export default function WeeklyPlanPage() {
     setTaskDetailModalOpen(true)
   }
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "completed": return "bg-green-50 border-green-300 text-green-700"
-      case "in-progress": return "bg-amber-50 border-amber-300 text-amber-700"
-      case "pending": return "bg-red-50 border-red-300 text-red-700"
-      default: return "bg-muted border-border text-muted-foreground"
-    }
-  }
-
-  // Calculate SL MỤC TIÊU and SL HOÀN THÀNH per day column
-  const getDayTotals = (dateStr: string) => {
+  const getDayTotals = (dateKey: string) => {
     let targetTotal = 0
     let completedTotal = 0
-    machines.forEach(machine => {
-      const items = machine.schedule[dateStr] || []
-      // Deduplicate by jobId to avoid counting repeated job spans
+    displayMachines.forEach((machine) => {
+      const items = machine.schedule[dateKey] || []
       const seen = new Set<string>()
-      items.forEach(item => {
-        if (!seen.has(item.jobId)) {
-          seen.add(item.jobId)
+      items.forEach((item) => {
+        if (!seen.has(item.id)) {
+          seen.add(item.id)
           targetTotal += item.targetQty || 0
           completedTotal += item.completedQty || 0
         }
@@ -250,7 +275,7 @@ export default function WeeklyPlanPage() {
   return (
     <div className="space-y-6">
         {/* KPI Summary */}
-        <KPISummary machines={machines} />
+        <KPISummary machines={displayMachines} />
 
         {/* Legend */}
         <div className="flex items-center gap-6 text-sm">
@@ -285,17 +310,17 @@ export default function WeeklyPlanPage() {
                 <Button 
                   variant="outline" 
                   size="icon"
-                  onClick={handlePreviousWeek}
+                  onClick={handlePrevious}
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
                 <span className="text-base font-semibold min-w-64 text-center">
-                  {getWeekRangeDisplay()}/2025
+                  {getRangeDisplay()}
                 </span>
                 <Button 
                   variant="outline" 
                   size="icon"
-                  onClick={handleNextWeek}
+                  onClick={handleNext}
                 >
                   <ChevronRight className="h-4 w-4" />
                 </Button>
@@ -352,22 +377,22 @@ export default function WeeklyPlanPage() {
                   <th className="p-3 text-left font-medium border-r border-sidebar-border min-w-48">
                     THIẾT BỊ
                   </th>
-                  {weekDates.map((date) => (
+                  {visibleDates.map((date) => (
                     <th
-                      key={date.date}
+                      key={date.key}
                       className={cn(
                         "p-3 text-center font-medium border-r border-sidebar-border min-w-32",
                         date.isToday && "bg-primary/20"
                       )}
                     >
-                      <div className="text-xs text-sidebar-foreground/70">{date.day}</div>
-                      <div className={cn(date.isToday && "text-primary font-bold")}>{date.date}</div>
+                      <div className="text-xs text-sidebar-foreground/70">{date.dayLabel}</div>
+                      <div className={cn(date.isToday && "text-primary font-bold")}>{date.displayDate}</div>
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {machines.map((machine) => (
+                {displayMachines.map((machine) => (
                   <tr key={machine.id} className="border-b">
                     <td className="p-3 border-r">
                       <div className="font-semibold">{machine.name}</div>
@@ -377,20 +402,15 @@ export default function WeeklyPlanPage() {
                          machine.status === "has-job" ? "Có lệnh" : "Chờ"}
                       </div>
                     </td>
-                    {weekDates.map((date) => {
-                      const items = machine.schedule[date.date] || []
-                      const isDropTarget = dragOverCell?.machineId === machine.id && dragOverCell?.date === date.date
+                    {visibleDates.map((date) => {
+                      const items = machine.schedule[date.key] || []
                       return (
                         <td
-                          key={date.date}
+                          key={date.key}
                           className={cn(
                             "p-2 border-r align-top min-w-32 transition-colors",
-                            date.isToday && "bg-primary/5",
-                            isDropTarget && "bg-blue-100 ring-2 ring-blue-400 ring-inset"
+                            date.isToday && "bg-primary/5"
                           )}
-                          onDragOver={(e) => handleDragOver(e, machine.id, date.date)}
-                          onDragLeave={handleDragLeave}
-                          onDrop={(e) => handleDrop(e, machine.id, date.date)}
                         >
                           {items.map((item) => (
                             <TaskCard
@@ -402,10 +422,7 @@ export default function WeeklyPlanPage() {
                               targetQty={item.targetQty}
                               completedQty={item.completedQty}
                               status={item.status}
-                              isDragging={draggedItem?.item.id === item.id}
-                              isDragOver={false}
-                              onDragStart={(e) => handleDragStart(e, machine.id, date.date, item)}
-                              onDragEnd={handleDragEnd}
+                              readOnly
                               onClick={() => {
                                 setSelectedJobDetail({
                                   ...item,
@@ -427,11 +444,11 @@ export default function WeeklyPlanPage() {
                   <td className="p-3 border-r">
                     <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">SL Mục tiêu</span>
                   </td>
-                  {weekDates.map((date) => {
-                    const { targetTotal } = getDayTotals(date.date)
+                  {visibleDates.map((date) => {
+                    const { targetTotal } = getDayTotals(date.key)
                     return (
                       <td
-                        key={date.date}
+                        key={date.key}
                         className={cn(
                           "p-3 border-r text-center",
                           date.isToday && "bg-primary/5"
@@ -450,11 +467,11 @@ export default function WeeklyPlanPage() {
                   <td className="p-3 border-r">
                     <span className="text-xs font-bold text-green-700 uppercase tracking-wide">SL Hoàn thành</span>
                   </td>
-                  {weekDates.map((date) => {
-                    const { completedTotal } = getDayTotals(date.date)
+                  {visibleDates.map((date) => {
+                    const { completedTotal } = getDayTotals(date.key)
                     return (
                       <td
-                        key={date.date}
+                        key={date.key}
                         className={cn(
                           "p-3 border-r text-center",
                           date.isToday && "bg-primary/5"
@@ -503,7 +520,7 @@ export default function WeeklyPlanPage() {
                 </tr>
               </thead>
               <tbody>
-                {machines.map((machine) => {
+                {displayMachines.map((machine) => {
                   // Collect unique jobs across all days
                   const jobMap = new Map<string, { status: string; targetQty: number; completedQty: number; machineName: string; machineCode: string; productCode: string; process: string; startDate: string; endDate: string }>()
                   Object.entries(machine.schedule).forEach(([date, items]) => {
@@ -544,23 +561,23 @@ export default function WeeklyPlanPage() {
                         <div className="text-xs text-slate-400">{machine.code}</div>
                       </td>
                       <td className="px-3 py-2.5 text-center">
-                        <span className="font-bold text-blue-600">'{totalJobs}</span>
+                        <span className="font-bold text-blue-600">{totalJobs}</span>
                       </td>
                       <td className="px-3 py-2.5 text-center">
-                        <span className="font-bold text-green-600">'{completedJobs}</span>
+                        <span className="font-bold text-green-600">{completedJobs}</span>
                       </td>
                       <td className="px-3 py-2.5 text-center">
-                        <span className="font-bold text-amber-500">'{inProgressJobs}</span>
+                        <span className="font-bold text-amber-500">{inProgressJobs}</span>
                       </td>
                       <td className="px-3 py-2.5 text-center">
-                        <span className="font-bold text-red-500">'{pendingJobs}</span>
+                        <span className="font-bold text-red-500">{pendingJobs}</span>
                       </td>
                       <td className="px-3 py-2.5 text-right">
-                        <span className="font-bold text-slate-900">'{totalTarget.toLocaleString()}</span>
+                        <span className="font-bold text-slate-900">{totalTarget.toLocaleString()}</span>
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         {totalCompleted > 0
-                          ? <span className="font-bold text-green-600">'{totalCompleted.toLocaleString()}</span>
+                          ? <span className="font-bold text-green-600">{totalCompleted.toLocaleString()}</span>
                           : <span className="text-slate-400">–</span>
                         }
                       </td>
@@ -634,71 +651,6 @@ export default function WeeklyPlanPage() {
           </div>
         </Card>
       </div>
-
-      {/* Edit Dialog */}
-      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Chỉnh sửa nhiệm vụ tuần</DialogTitle>
-            <DialogDescription>
-              Cập nhật thông tin nhiệm vụ {editItem?.jobId}
-            </DialogDescription>
-          </DialogHeader>
-          
-          {editItem && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label className="text-sm font-medium">Mã nhiệm vụ</Label>
-                  <Input 
-                    value={editFormData.jobId || ""} 
-                    readOnly
-                    className="mt-1.5 bg-muted"
-                  />
-                </div>
-                <div>
-                  <Label className="text-sm font-medium">Mã sản phẩm</Label>
-                  <Input 
-                    value={editFormData.productCode || ""} 
-                    readOnly
-                    className="mt-1.5 bg-muted"
-                  />
-                </div>
-                <div>
-                  <Label className="text-sm font-medium">Sản lượng kế hoạch</Label>
-                  <Input 
-                    type="number"
-                    value={editFormData.targetQty || ""}
-                    onChange={(e) => setEditFormData({ ...editFormData, targetQty: parseInt(e.target.value) })}
-                    className="mt-1.5"
-                  />
-                </div>
-                <div>
-                  <Label className="text-sm font-medium">Sản lượng hoàn thành</Label>
-                  <Input 
-                    type="number"
-                    value={editFormData.completedQty || ""}
-                    onChange={(e) => setEditFormData({ ...editFormData, completedQty: parseInt(e.target.value) })}
-                    className="mt-1.5"
-                  />
-                </div>
-              </div>
-              
-              <div className="flex justify-end gap-2 pt-4">
-                <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
-                  Hủy
-                </Button>
-                <Button className="bg-primary" onClick={() => {
-                  console.log("Updating schedule item:", editFormData)
-                  setEditDialogOpen(false)
-                }}>
-                  Lưu thay đổi
-                </Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-        </Dialog>
 
         {/* Task Detail Modal */}
         <Dialog open={taskDetailModalOpen} onOpenChange={setTaskDetailModalOpen}>

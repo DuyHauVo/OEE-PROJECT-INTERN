@@ -1,9 +1,15 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useAssignments } from "@/hooks/use-assignments"
-import { useEquipmentCatalog, useProducts } from "@/features/products/hooks/useProductsCatalog"
+import { useProducts } from "@/features/products/hooks/useProductsCatalog"
+import { useAssets } from "@/features/asset/hooks/useAssets"
+import { useProductCycles } from "@/features/asset/hooks/useProductCycles"
+import { productCyclesApi } from "@/features/asset/api/product-cycles.api"
+import { assignmentsApi } from "@/features/production/api/assignments.api"
+import { ASSIGNMENTS_QUERY_KEY } from "@/features/production/hooks/useAssignmentsApi"
 import { useProductionStore } from "@/features/production/store/production.store"
+import { DeleteDialog } from "@/components/oee/delete-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -48,11 +54,14 @@ import {
 } from "@/components/ui/dialog"
 import { format, parse } from "date-fns"
 import { vi } from "date-fns/locale"
+import { toast } from "sonner"
+import { useQueryClient } from "@tanstack/react-query"
 
 export default function ProductionAssignmentPage() {
-  const { tasks, addTask, deleteTask } = useAssignments()
+  const { tasks, addTask, updateTask, deleteTask } = useAssignments()
+  const queryClient = useQueryClient()
   const { createTask } = useProductionStore()
-  const { data: equipment = [] } = useEquipmentCatalog()
+  const { data: assets = [] } = useAssets()
   const { data: products = [] } = useProducts()
   const [viewMode, setViewMode] = useState<"table" | "grid" | "horizontal">("table")
 
@@ -79,7 +88,6 @@ export default function ProductionAssignmentPage() {
   }
 
   const [formData, setFormData] = useState({
-    jobId: generateNextJobId(tasks),
     equipmentId: "",
     productId: "",
     targetQuantity: "",
@@ -99,13 +107,200 @@ export default function ProductionAssignmentPage() {
   const [duplicateMode, setDuplicateMode] = useState<"multi-machine" | "multi-day" | null>(null)
   const [selectedMachines, setSelectedMachines] = useState<string[]>([])
   const [outputPerMachine, setOutputPerMachine] = useState("")
+  const [duplicateMultiMachineDateRange, setDuplicateMultiMachineDateRange] = useState({
+    from: format(new Date(), "yyyy-MM-dd"),
+    to: format(new Date(), "yyyy-MM-dd"),
+  })
   const [duplicateDateRange, setDuplicateDateRange] = useState({ from: "", to: "" })
   const [duplicateCycle, setDuplicateCycle] = useState("daily")
   const [outputPerDay, setOutputPerDay] = useState("")
+  const [eligibleMachineIds, setEligibleMachineIds] = useState<string[]>([])
+  const [isLoadingEligibleMachines, setIsLoadingEligibleMachines] = useState(false)
+  const [machineConflictMap, setMachineConflictMap] = useState<
+    Record<string, { hasConflict: boolean; from?: string; to?: string }>
+  >({})
+  const [isSubmittingDuplicate, setIsSubmittingDuplicate] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false)
+  const [deletingAssignment, setDeletingAssignment] = useState<{ id: string; jobId: string } | null>(
+    null
+  )
+  const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([])
+  const { data: productCycles = [] } = useProductCycles(formData.equipmentId || undefined)
+
+  const equipment = useMemo(
+    () => assets.map((asset) => ({ id: asset.id, code: asset.code, name: asset.name })),
+    [assets]
+  )
+  const eligibleMachines = useMemo(
+    () => equipment.filter((eq) => eligibleMachineIds.includes(eq.id)),
+    [equipment, eligibleMachineIds]
+  )
+
+  useEffect(() => {
+    if (!duplicateDialogOpen || duplicateMode !== "multi-machine") return
+    if (!formData.productId) {
+      setEligibleMachineIds([])
+      return
+    }
+
+    let isCancelled = false
+    setIsLoadingEligibleMachines(true)
+
+    void Promise.all(
+      assets.map(async (asset) => {
+        try {
+          const cycles = await productCyclesApi.getByAsset(asset.id)
+          const isEligible = cycles.some(
+            (cycle) => cycle.productId === formData.productId && cycle.status === "ACTIVE"
+          )
+          return isEligible ? asset.id : null
+        } catch {
+          return null
+        }
+      })
+    )
+      .then((ids) => {
+        if (isCancelled) return
+        setEligibleMachineIds(ids.filter((id): id is string => Boolean(id)))
+      })
+      .finally(() => {
+        if (!isCancelled) setIsLoadingEligibleMachines(false)
+      })
+
+    return () => {
+      isCancelled = true
+    }
+  }, [assets, duplicateDialogOpen, duplicateMode, formData.productId])
+
+  useEffect(() => {
+    setSelectedMachines((prev) => prev.filter((id) => eligibleMachineIds.includes(id)))
+  }, [eligibleMachineIds])
+
+  useEffect(() => {
+    if (!duplicateDialogOpen || duplicateMode !== "multi-machine") return
+    if (!duplicateMultiMachineDateRange.from || !duplicateMultiMachineDateRange.to) {
+      setMachineConflictMap({})
+      return
+    }
+    if (eligibleMachineIds.length === 0) {
+      setMachineConflictMap({})
+      return
+    }
+
+    let isCancelled = false
+    void assignmentsApi
+      .checkConflicts({
+        assetIds: eligibleMachineIds,
+        startDate: duplicateMultiMachineDateRange.from,
+        endDate: duplicateMultiMachineDateRange.to,
+      })
+      .then((results) => {
+        if (isCancelled) return
+        const next: Record<string, { hasConflict: boolean; from?: string; to?: string }> = {}
+        results.forEach((item) => {
+          next[item.assetId] = {
+            hasConflict: item.hasConflict,
+            from: item.conflictStartDate,
+            to: item.conflictEndDate,
+          }
+        })
+        setMachineConflictMap(next)
+      })
+
+    return () => {
+      isCancelled = true
+    }
+  }, [
+    duplicateDialogOpen,
+    duplicateMode,
+    duplicateMultiMachineDateRange.from,
+    duplicateMultiMachineDateRange.to,
+    eligibleMachineIds,
+  ])
+
+  useEffect(() => {
+    setSelectedMachines((prev) => prev.filter((id) => !machineConflictMap[id]?.hasConflict))
+  }, [machineConflictMap])
+  useEffect(() => {
+    setSelectedTaskIds((prev) => prev.filter((id) => tasks.some((task) => task.id === id)))
+  }, [tasks])
+
+  const selectedCycleTimeSec = useMemo(() => {
+    if (!formData.productId) return 0
+    const cycle = productCycles.find((item) => item.productId === formData.productId)
+    return cycle?.cycleTimeSec || 0
+  }, [formData.productId, productCycles])
+
+  const totalStandardSeconds = useMemo(() => {
+    const qty = Number(formData.targetQuantity)
+    if (!Number.isFinite(qty) || qty <= 0 || selectedCycleTimeSec <= 0) return 0
+    return qty * selectedCycleTimeSec
+  }, [formData.targetQuantity, selectedCycleTimeSec])
+  const canDuplicate =
+    Boolean(formData.equipmentId) &&
+    Boolean(formData.productId) &&
+    Number(formData.targetQuantity) > 0
+  const hasCycleMapping = selectedCycleTimeSec > 0
+  const canAssign = canDuplicate && hasCycleMapping
+
+  const estimatedStandardTime = useMemo(() => {
+    if (totalStandardSeconds <= 0) return ""
+    const hours = Math.floor(totalStandardSeconds / 3600)
+    const minutes = Math.floor((totalStandardSeconds % 3600) / 60)
+    const seconds = totalStandardSeconds % 60
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(
+      seconds
+    ).padStart(2, "0")}`
+  }, [totalStandardSeconds])
 
   // Delete assignment
-  const handleDelete = (id: string) => {
-    deleteTask(id)
+  const handleDelete = (id: string, jobId: string) => {
+    setDeletingAssignment({ id, jobId })
+    setDeleteDialogOpen(true)
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deletingAssignment) return
+    deleteTask(deletingAssignment.id)
+  }
+
+  const handleToggleTaskSelection = (taskId: string, checked: boolean) => {
+    setSelectedTaskIds((prev) =>
+      checked ? [...new Set([...prev, taskId])] : prev.filter((id) => id !== taskId)
+    )
+  }
+
+  const handleToggleSelectAll = (checked: boolean) => {
+    setSelectedTaskIds(checked ? tasks.map((task) => task.id) : [])
+  }
+
+  const handleConfirmBulkDelete = async () => {
+    if (selectedTaskIds.length === 0) return
+    await Promise.all(selectedTaskIds.map((id) => assignmentsApi.delete(id)))
+    await queryClient.invalidateQueries({ queryKey: ASSIGNMENTS_QUERY_KEY })
+    toast.success(`Đã xóa ${selectedTaskIds.length} phân công`)
+    setSelectedTaskIds([])
+  }
+
+  const buildCycleDates = (
+    fromDate: string,
+    toDate: string,
+    cycle: "daily" | "weekly" | "monthly"
+  ): string[] => {
+    if (!fromDate || !toDate || fromDate > toDate) return []
+    const dates: string[] = []
+    const current = new Date(`${fromDate}T00:00:00`)
+    const end = new Date(`${toDate}T00:00:00`)
+
+    while (current <= end) {
+      dates.push(format(current, "yyyy-MM-dd"))
+      if (cycle === "weekly") current.setDate(current.getDate() + 7)
+      else if (cycle === "monthly") current.setMonth(current.getMonth() + 1)
+      else current.setDate(current.getDate() + 1)
+    }
+
+    return dates
   }
 
   // Export to CSV
@@ -151,10 +346,8 @@ export default function ProductionAssignmentPage() {
     document.body.removeChild(link)
   }
 
-  // Validate that submitted product exists in the products list
   const handleSubmitAssignment = () => {
-    // Validate: productId must be a valid product code
-    const selectedProduct = products.find((p) => p.code === formData.productId)
+    const selectedProduct = products.find((p) => p.id === formData.productId)
     if (!selectedProduct) {
       alert("Vui lòng chọn sản phẩm hợp lệ từ danh sách")
       return
@@ -164,7 +357,6 @@ export default function ProductionAssignmentPage() {
 
     const newAssignment = {
       id: `assign-${Date.now()}`,
-      jobId: formData.jobId,
       equipmentId: formData.equipmentId,
       equipmentName: selectedEquipment?.name || `Thiết bị ${formData.equipmentId}`,
       productId: selectedProduct.id,
@@ -173,18 +365,15 @@ export default function ProductionAssignmentPage() {
       targetQuantity: parseInt(formData.targetQuantity) || 0,
       startDate: formData.startDate,
       endDate: formData.endDate,
-      standardTime: formData.standardTime,
+      standardTime: String(totalStandardSeconds || 0),
       notes: formData.notes,
       status: "pending" as const,
     }
 
     addTask(newAssignment)
 
-    // Reset form with next job ID
-    const nextJobId = generateNextJobId([...tasks, newAssignment])
     setFormData({
-      jobId: nextJobId,
-      equipmentId: "1",
+      equipmentId: "",
       productId: "",
       targetQuantity: "2000",
       process: "",
@@ -216,9 +405,9 @@ export default function ProductionAssignmentPage() {
             <div>
               <Label className="text-sm font-medium">Mã nhiệm vụ sản xuất</Label>
               <Input
-                value={formData.jobId}
-                onChange={(e) => setFormData({ ...formData, jobId: e.target.value })}
-                className="mt-1.5"
+                value="Tự động sinh sau khi phân công"
+                readOnly
+                className="mt-1.5 bg-muted"
               />
             </div>
             <div>
@@ -274,16 +463,14 @@ export default function ProductionAssignmentPage() {
               </Label>
               <Select
                 value={formData.productId}
-                onValueChange={(productCode) => {
-                  setFormData({ ...formData, productId: productCode })
-                }}
+                onValueChange={(productId) => setFormData({ ...formData, productId })}
               >
                 <SelectTrigger className="mt-1.5">
                   <SelectValue placeholder="Chọn sản phẩm từ danh sách" />
                 </SelectTrigger>
                 <SelectContent>
                   {products.map((product) => (
-                    <SelectItem key={product.id} value={product.code}>
+                    <SelectItem key={product.id} value={product.id}>
                       <div className="flex items-center gap-2">
                         <span className="font-mono font-semibold text-primary">{product.code}</span>
                         <span className="text-muted-foreground">-</span>
@@ -295,7 +482,7 @@ export default function ProductionAssignmentPage() {
               </Select>
               {formData.productId && (
                 <div className="text-xs text-muted-foreground mt-1">
-                  Đã chọn: {products.find((p) => p.code === formData.productId)?.name}
+                  Đã chọn: {products.find((p) => p.id === formData.productId)?.name}
                 </div>
               )}
             </div>
@@ -322,16 +509,19 @@ export default function ProductionAssignmentPage() {
               />
             </div>
             <div>
-              <Label className="text-sm font-medium">Thời gian tiêu chuẩn (giây)</Label>
+              <Label className="text-sm font-medium">Thời gian tiêu chuẩn (HH:mm:ss)</Label>
               <Input
-                type="number"
-                min={0}
-                step={1}
-                placeholder="VD: 3920"
-                value={formData.standardTime}
-                onChange={(e) => setFormData({ ...formData, standardTime: e.target.value })}
+                type="text"
+                placeholder="HH:mm:ss"
+                value={estimatedStandardTime}
+                readOnly
                 className="mt-1.5"
               />
+              <p className="text-xs text-muted-foreground mt-1">
+                {selectedCycleTimeSec > 0
+                  ? `Dựa trên chu kỳ chuẩn: ${selectedCycleTimeSec} giây/SP`
+                  : "Chưa có khai báo Sản phẩm & Chu kỳ cho cặp Thiết bị + Sản phẩm"}
+              </p>
             </div>
             <div className="col-span-2">
               <Label className="text-sm font-medium">Ngày sản xuất</Label>
@@ -421,15 +611,25 @@ export default function ProductionAssignmentPage() {
             />
           </div>
 
-          <div className="flex justify-end items-center">
+          <div className="flex justify-between items-center">
+            {!hasCycleMapping && formData.equipmentId && formData.productId && (
+              <p className="text-sm text-destructive">
+                Chưa có cycle mapping cho cặp Thiết bị + Sản phẩm. Vui lòng khai báo trong tab Sản phẩm & Chu kỳ.
+              </p>
+            )}
             <div className="flex gap-2">
               <Button
                 variant="outline"
+                disabled={!canDuplicate}
                 onClick={() => {
                   setDuplicateDialogOpen(true)
                   setDuplicateMode(null)
                   setSelectedMachines([])
-                  setOutputPerMachine("")
+                  setOutputPerMachine(formData.targetQuantity || "")
+                  setDuplicateMultiMachineDateRange({
+                    from: format(new Date(), "yyyy-MM-dd"),
+                    to: format(new Date(), "yyyy-MM-dd"),
+                  })
                   setDuplicateDateRange({ from: "", to: "" })
                   setDuplicateCycle("daily")
                   setOutputPerDay("")
@@ -438,7 +638,9 @@ export default function ProductionAssignmentPage() {
                 <Copy className="h-4 w-4 mr-2" />
                 Duplicate
               </Button>
-              <Button onClick={handleSubmitAssignment}>Phân công</Button>
+              <Button onClick={handleSubmitAssignment} disabled={!canAssign}>
+                Phân công
+              </Button>
             </div>
           </div>
         </div>
@@ -481,6 +683,14 @@ export default function ProductionAssignmentPage() {
                 <Download className="h-4 w-4" />
                 Xuất CSV
               </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={selectedTaskIds.length === 0}
+                onClick={() => setBulkDeleteDialogOpen(true)}
+              >
+                Xóa đã chọn ({selectedTaskIds.length})
+              </Button>
             </div>
           </div>
 
@@ -489,6 +699,12 @@ export default function ProductionAssignmentPage() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead>
+                    <Checkbox
+                      checked={tasks.length > 0 && selectedTaskIds.length === tasks.length}
+                      onCheckedChange={(checked) => handleToggleSelectAll(Boolean(checked))}
+                    />
+                  </TableHead>
                   <TableHead>STT</TableHead>
                   <TableHead>MÃ NHIỆM VỤ</TableHead>
                   <TableHead>MÃ THIẾT BỊ</TableHead>
@@ -504,6 +720,14 @@ export default function ProductionAssignmentPage() {
               <TableBody>
                 {tasks.map((item, index) => (
                   <TableRow key={item.id}>
+                    <TableCell>
+                      <Checkbox
+                        checked={selectedTaskIds.includes(item.id)}
+                        onCheckedChange={(checked) =>
+                          handleToggleTaskSelection(item.id, Boolean(checked))
+                        }
+                      />
+                    </TableCell>
                     <TableCell>{index + 1}</TableCell>
                     <TableCell>
                       <span className="text-primary font-medium">{item.jobId}</span>
@@ -554,7 +778,7 @@ export default function ProductionAssignmentPage() {
                           variant="outline"
                           size="sm"
                           className="text-destructive border-destructive/30 hover:bg-destructive/10"
-                          onClick={() => handleDelete(item.id)}
+                          onClick={() => handleDelete(item.id, item.jobId)}
                         >
                           <Trash2 className="h-3 w-3 mr-1" />
                           Xóa
@@ -574,6 +798,14 @@ export default function ProductionAssignmentPage() {
                 <div key={item.id} className="border rounded-lg p-4 space-y-3">
                   <div className="flex items-start justify-between">
                     <div>
+                      <div className="mb-2">
+                        <Checkbox
+                          checked={selectedTaskIds.includes(item.id)}
+                          onCheckedChange={(checked) =>
+                            handleToggleTaskSelection(item.id, Boolean(checked))
+                          }
+                        />
+                      </div>
                       <div className="text-xs text-muted-foreground mb-1">MÃ NHIỆM VỤ</div>
                       <div className="text-primary font-medium">{item.jobId}</div>
                     </div>
@@ -646,7 +878,7 @@ export default function ProductionAssignmentPage() {
                       variant="outline"
                       size="sm"
                       className="flex-1 text-destructive border-destructive/30 hover:bg-destructive/10"
-                      onClick={() => handleDelete(item.id)}
+                      onClick={() => handleDelete(item.id, item.jobId)}
                     >
                       <Trash2 className="h-3 w-3 mr-1" />
                       Xóa
@@ -666,6 +898,12 @@ export default function ProductionAssignmentPage() {
                   className="border rounded-lg p-4 flex items-center justify-between hover:bg-muted/50 transition-colors"
                 >
                   <div className="flex items-center gap-4 flex-1">
+                    <Checkbox
+                      checked={selectedTaskIds.includes(item.id)}
+                      onCheckedChange={(checked) =>
+                        handleToggleTaskSelection(item.id, Boolean(checked))
+                      }
+                    />
                     <div className="text-sm font-medium text-muted-foreground min-w-fit">
                       {index + 1}
                     </div>
@@ -730,7 +968,7 @@ export default function ProductionAssignmentPage() {
                       variant="outline"
                       size="sm"
                       className="text-destructive border-destructive/30 hover:bg-destructive/10"
-                      onClick={() => handleDelete(item.id)}
+                      onClick={() => handleDelete(item.id, item.jobId)}
                     >
                       <Trash2 className="h-3 w-3" />
                     </Button>
@@ -798,6 +1036,24 @@ export default function ProductionAssignmentPage() {
                     className="mt-1.5"
                   />
                 </div>
+                <div>
+                  <Label className="text-sm font-medium">Ngày bắt đầu</Label>
+                  <Input
+                    type="date"
+                    value={editFormData.startDate || ""}
+                    onChange={(e) => setEditFormData({ ...editFormData, startDate: e.target.value })}
+                    className="mt-1.5"
+                  />
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Ngày kết thúc</Label>
+                  <Input
+                    type="date"
+                    value={editFormData.endDate || ""}
+                    onChange={(e) => setEditFormData({ ...editFormData, endDate: e.target.value })}
+                    className="mt-1.5"
+                  />
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-4">
@@ -807,6 +1063,14 @@ export default function ProductionAssignmentPage() {
                 <Button
                   className="bg-primary"
                   onClick={() => {
+                    if (!editItem?.id) return
+                    updateTask(editItem.id, {
+                      equipmentId: editFormData.equipmentId,
+                      targetQuantity: Number(editFormData.targetQuantity) || 0,
+                      process: editFormData.process || "",
+                      startDate: editFormData.startDate,
+                      endDate: editFormData.endDate,
+                    })
                     setEditDialogOpen(false)
                   }}
                 >
@@ -899,19 +1163,41 @@ export default function ProductionAssignmentPage() {
               <div>
                 <Label className="text-sm font-medium">Chọn các máy:</Label>
                 <div className="flex flex-wrap gap-2 mt-2">
-                  {equipment.map((eq) => (
+                  {!formData.productId && (
+                    <p className="text-sm text-muted-foreground">
+                      Vui lòng chọn sản phẩm trước khi chọn máy.
+                    </p>
+                  )}
+                  {formData.productId && isLoadingEligibleMachines && (
+                    <p className="text-sm text-muted-foreground">
+                      Đang kiểm tra danh sách máy có thể sản xuất sản phẩm đã chọn...
+                    </p>
+                  )}
+                  {formData.productId && !isLoadingEligibleMachines && eligibleMachines.length === 0 && (
+                    <p className="text-sm text-destructive">
+                      Chưa có máy nào được khai báo Sản phẩm & Chu kỳ cho sản phẩm này.
+                    </p>
+                  )}
+                  {eligibleMachines.map((eq) => {
+                    const conflict = machineConflictMap[eq.id]
+                    const isConflict = Boolean(conflict?.hasConflict)
+                    return (
                     <label
                       key={eq.id}
                       className={cn(
-                        "flex items-center gap-2 px-3 py-2 border rounded-lg cursor-pointer text-sm transition-colors",
-                        selectedMachines.includes(eq.id)
-                          ? "border-primary bg-primary/5"
-                          : "border-border hover:bg-muted/50"
+                        "flex items-center gap-2 px-3 py-2 border rounded-lg text-sm transition-colors",
+                        isConflict
+                          ? "border-destructive/40 bg-destructive/5 cursor-not-allowed"
+                          : selectedMachines.includes(eq.id)
+                          ? "border-primary bg-primary/5 cursor-pointer"
+                          : "border-border hover:bg-muted/50 cursor-pointer"
                       )}
                     >
                       <Checkbox
                         checked={selectedMachines.includes(eq.id)}
+                        disabled={isConflict}
                         onCheckedChange={(checked) => {
+                          if (isConflict) return
                           if (checked) {
                             setSelectedMachines((prev) => [...prev, eq.id])
                           } else {
@@ -919,9 +1205,49 @@ export default function ProductionAssignmentPage() {
                           }
                         }}
                       />
-                      <span>{eq.name}</span>
+                      <div className="flex items-center gap-2">
+                        <span>{eq.name}</span>
+                        {isConflict && (
+                          <Badge variant="outline" className="text-destructive border-destructive/40 bg-destructive/10">
+                            Trùng lịch
+                          </Badge>
+                        )}
+                      </div>
                     </label>
-                  ))}
+                    )
+                  })}
+                </div>
+                {Object.values(machineConflictMap).some((item) => item.hasConflict) && (
+                  <p className="mt-2 text-sm text-destructive">
+                    Có máy đã trùng lịch trong khoảng đã chọn. Vui lòng bỏ chọn hoặc đổi thời gian.
+                    {" "}
+                    {Object.entries(machineConflictMap)
+                      .filter(([, item]) => item.hasConflict)
+                      .map(([assetId, item]) => {
+                        const machineName = equipment.find((e) => e.id === assetId)?.name || assetId
+                        return `${machineName} (${item.from || "-"} -> ${item.to || "-"})`
+                      })
+                      .join("; ")}
+                  </p>
+                )}
+              </div>
+              <div>
+                <Label className="text-sm font-medium">Khoảng thời gian:</Label>
+                <div className="grid grid-cols-2 gap-2 mt-1.5">
+                  <Input
+                    type="date"
+                    value={duplicateMultiMachineDateRange.from}
+                    onChange={(e) =>
+                      setDuplicateMultiMachineDateRange((prev) => ({ ...prev, from: e.target.value }))
+                    }
+                  />
+                  <Input
+                    type="date"
+                    value={duplicateMultiMachineDateRange.to}
+                    onChange={(e) =>
+                      setDuplicateMultiMachineDateRange((prev) => ({ ...prev, to: e.target.value }))
+                    }
+                  />
                 </div>
               </div>
               <div>
@@ -989,12 +1315,20 @@ export default function ProductionAssignmentPage() {
             <Button
               className="bg-primary"
               disabled={
+                isSubmittingDuplicate ||
                 !duplicateMode ||
-                (duplicateMode === "multi-machine" && selectedMachines.length === 0) ||
+                (duplicateMode === "multi-machine" &&
+                  (!formData.productId ||
+                    isLoadingEligibleMachines ||
+                    selectedMachines.length === 0 ||
+                    !duplicateMultiMachineDateRange.from ||
+                    !duplicateMultiMachineDateRange.to)) ||
                 (duplicateMode === "multi-day" &&
                   (!duplicateDateRange.from || !duplicateDateRange.to))
               }
-              onClick={() => {
+              onClick={async () => {
+                setIsSubmittingDuplicate(true)
+                try {
                 // Validation
                 if (!duplicateMode) {
                   alert("Vui lòng chọn chế độ sao chép")
@@ -1005,75 +1339,111 @@ export default function ProductionAssignmentPage() {
                   alert("Vui lòng chọn ít nhất 1 máy")
                   return
                 }
+                if (
+                  duplicateMode === "multi-machine" &&
+                  (!duplicateMultiMachineDateRange.from || !duplicateMultiMachineDateRange.to)
+                ) {
+                  alert("Vui lòng chọn khoảng thời gian cho chế độ nhiều máy")
+                  return
+                }
 
                 if (duplicateMode === "multi-day" && (!duplicateDateRange.from || !duplicateDateRange.to)) {
                   alert("Vui lòng chọn khoảng thời gian hợp lệ")
                   return
                 }
+                if (duplicateMode === "multi-day" && duplicateDateRange.from > duplicateDateRange.to) {
+                  alert("Ngày bắt đầu không được lớn hơn ngày kết thúc")
+                  return
+                }
+
+                if (!formData.productId) {
+                  alert("Vui lòng chọn sản phẩm trước khi sao chép")
+                  return
+                }
+                if (duplicateMode === "multi-day" && !formData.equipmentId) {
+                  alert("Vui lòng chọn thiết bị cho chế độ sao chép nhiều ngày")
+                  return
+                }
+                const quantityPerDay = outputPerDay
+                  ? parseInt(outputPerDay)
+                  : parseInt(formData.targetQuantity) || 0
+                if (!Number.isFinite(quantityPerDay) || quantityPerDay <= 0) {
+                  alert("Sản lượng mỗi ngày phải lớn hơn 0")
+                  return
+                }
 
                 const newAssignments: any[] = []
+                const parentJobId = generateNextJobId(tasks)
+                let hasSubmittedDuplicate = false
 
                 if (duplicateMode === "multi-machine") {
                   // CASE 1: Multiple machines doing same task
                   selectedMachines.forEach((machineId) => {
                     const machineInfo = equipment.find((eq) => eq.id === machineId)
-                    const nextJobId = generateNextJobId([...tasks, ...newAssignments])
+                    const childJobId = `${parentJobId}-M${newAssignments.length + 1}`
 
                     const newAssignment = {
                       id: `assign-${Date.now()}-${machineId}`,
-                      jobId: nextJobId,
+                      jobId: childJobId,
+                      parentJobId,
                       equipmentId: machineId,
                       equipmentName: machineInfo?.name || `Thiết bị ${machineId}`,
-                      productCode: formData.productId,
+                      productCode: products.find((p) => p.id === formData.productId)?.code || "",
                       productId: formData.productId,
                       process: formData.process || "Gia công",
                       targetQuantity: outputPerMachine
                         ? parseInt(outputPerMachine)
                         : parseInt(formData.targetQuantity) || 0,
-                      startDate: formData.startDate,
-                      endDate: formData.endDate,
+                      startDate: duplicateMultiMachineDateRange.from,
+                      endDate: duplicateMultiMachineDateRange.to,
                       status: "pending" as const,
                     }
                     newAssignments.push(newAssignment)
                   })
+                  hasSubmittedDuplicate = newAssignments.length > 0
                 } else if (duplicateMode === "multi-day") {
-                  // CASE 2: One machine working different days
-                  const startDate = new Date(duplicateDateRange.from)
-                  const endDate = new Date(duplicateDateRange.to)
-                  let currentDate = new Date(startDate)
+                  const conflictResults = await assignmentsApi.checkConflicts({
+                    assetIds: [formData.equipmentId],
+                    startDate: duplicateDateRange.from,
+                    endDate: duplicateDateRange.to,
+                  })
+                  const conflict = conflictResults.find((item) => item.hasConflict)
+                  if (conflict) {
+                    toast.error(
+                      `Máy đã trùng lịch từ ${conflict.conflictStartDate || "-"} đến ${
+                        conflict.conflictEndDate || "-"
+                      }`
+                    )
+                    return
+                  }
 
-                  while (currentDate <= endDate) {
-                    const nextJobId = generateNextJobId([...tasks, ...newAssignments])
-                    const dateStr = format(currentDate, "yyyy-MM-dd")
+                  const cycleDates = buildCycleDates(
+                    duplicateDateRange.from,
+                    duplicateDateRange.to,
+                    duplicateCycle as "daily" | "weekly" | "monthly"
+                  )
+                  if (cycleDates.length === 0) {
+                    alert("Không có ngày hợp lệ để tạo phân công")
+                    return
+                  }
 
-                    const newAssignment = {
-                      id: `assign-${Date.now()}-${dateStr}`,
-                      jobId: nextJobId,
-                      equipmentId: formData.equipmentId,
-                      equipmentName:
-                        equipment.find((e) => e.id === formData.equipmentId)?.name ||
-                        `Thiết bị ${formData.equipmentId}`,
-                      productCode: formData.productId,
+                  const standardTimeSec = selectedCycleTimeSec > 0 ? quantityPerDay * selectedCycleTimeSec : 0
+                  for (const dateStr of cycleDates) {
+                    await assignmentsApi.create({
+                      parentJobId,
+                      assetId: formData.equipmentId,
                       productId: formData.productId,
                       process: formData.process || "Gia công",
-                      targetQuantity: outputPerDay
-                        ? parseInt(outputPerDay)
-                        : parseInt(formData.targetQuantity) || 0,
+                      targetQuantity: quantityPerDay,
+                      standardTimeSec,
                       startDate: dateStr,
                       endDate: dateStr,
-                      status: "pending" as const,
-                    }
-                    newAssignments.push(newAssignment)
-
-                    // Advance based on cycle
-                    if (duplicateCycle === "daily") {
-                      currentDate.setDate(currentDate.getDate() + 1)
-                    } else if (duplicateCycle === "weekly") {
-                      currentDate.setDate(currentDate.getDate() + 7)
-                    } else if (duplicateCycle === "monthly") {
-                      currentDate.setMonth(currentDate.getMonth() + 1)
-                    }
+                      notes: formData.notes,
+                    })
                   }
+                  await queryClient.invalidateQueries({ queryKey: ASSIGNMENTS_QUERY_KEY })
+                  toast.success(`Đã tạo ${cycleDates.length} phân công`)
+                  hasSubmittedDuplicate = true
                 }
 
                 // Add all new assignments to local state and Zustand store
@@ -1092,18 +1462,23 @@ export default function ProductionAssignmentPage() {
                       endDate: assignment.endDate,
                     })
                   })
+                }
 
-                  // Reset form with next job ID
-                  const nextJobId = generateNextJobId([...tasks, ...newAssignments])
-                  setFormData((prev) => ({ ...prev, jobId: nextJobId }))
-
+                if (hasSubmittedDuplicate) {
                   // Reset duplicate dialog state
                   setDuplicateDialogOpen(false)
                   setDuplicateMode(null)
                   setSelectedMachines([])
                   setOutputPerMachine("")
+                  setDuplicateMultiMachineDateRange({
+                    from: format(new Date(), "yyyy-MM-dd"),
+                    to: format(new Date(), "yyyy-MM-dd"),
+                  })
                   setDuplicateDateRange({ from: "", to: "" })
                   setOutputPerDay("")
+                }
+                } finally {
+                  setIsSubmittingDuplicate(false)
                 }
               }}
             >
@@ -1112,6 +1487,28 @@ export default function ProductionAssignmentPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <DeleteDialog
+        open={deleteDialogOpen}
+        onOpenChange={(open) => {
+          setDeleteDialogOpen(open)
+          if (!open) setDeletingAssignment(null)
+        }}
+        title={deletingAssignment?.jobId || "phân công"}
+        description={
+          deletingAssignment
+            ? `Bạn có chắc chắn muốn xóa phân công "${deletingAssignment.jobId}"? Hành động này không thể hoàn tác.`
+            : undefined
+        }
+        onConfirm={handleConfirmDelete}
+      />
+      <DeleteDialog
+        open={bulkDeleteDialogOpen}
+        onOpenChange={setBulkDeleteDialogOpen}
+        title={`${selectedTaskIds.length} phân công`}
+        description={`Bạn có chắc chắn muốn xóa ${selectedTaskIds.length} phân công đã chọn? Hành động này không thể hoàn tác.`}
+        onConfirm={handleConfirmBulkDelete}
+      />
     </>
   )
 }

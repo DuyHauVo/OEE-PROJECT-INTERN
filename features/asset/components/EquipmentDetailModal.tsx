@@ -1,9 +1,20 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { X, Pencil, ClipboardList, Link2, Package, LayoutGrid } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { IoTMappingTab } from "@/components/masters-data/iot-mapping-tab"
+import { Badge } from '@/components/ui/badge'
+import { FormDialog, type FormField } from '@/components/oee/form-dialog'
+import { DeleteDialog } from '@/components/oee/delete-dialog'
+import { useProducts } from '@/features/products/hooks/useProductsCatalog'
+import {
+  type ProductCycle,
+  useCreateProductCycle,
+  useDeleteProductCycle,
+  useProductCycles,
+  useUpdateProductCycle,
+} from '@/features/asset/hooks/useProductCycles'
 
 interface Equipment {
   id: string
@@ -28,8 +39,99 @@ interface EquipmentDetailModalProps {
 
 export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: EquipmentDetailModalProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>("general")
+  const [cycleFormOpen, setCycleFormOpen] = useState(false)
+  const [cycleDeleteOpen, setCycleDeleteOpen] = useState(false)
+  const [editingCycle, setEditingCycle] = useState<ProductCycle | null>(null)
+  const [deletingCycle, setDeletingCycle] = useState<ProductCycle | null>(null)
+
+  const { data: products = [] } = useProducts()
+  const { data: productCycles = [] } = useProductCycles(item?.id)
+  const createCycle = useCreateProductCycle(item?.id || '')
+  const updateCycle = useUpdateProductCycle(item?.id || '')
+  const deleteCycle = useDeleteProductCycle(item?.id || '')
+
+  const cycleFormFields: FormField[] = useMemo(
+    () => [
+      {
+        key: 'productId',
+        label: 'Sản phẩm',
+        type: 'select',
+        required: true,
+        options: products.map((product) => ({
+          value: product.id,
+          label: `${product.code} - ${product.name}`,
+        })),
+      },
+      {
+        key: 'cycleTimeSec',
+        label: 'Chu kỳ chuẩn (giây)',
+        type: 'number',
+        required: true,
+      },
+      {
+        key: 'targetPerHour',
+        label: 'Sản lượng định mức (SP/giờ)',
+        type: 'number',
+        required: true,
+      },
+      {
+        key: 'status',
+        label: 'Trạng thái',
+        type: 'select',
+        required: true,
+        options: [
+          { value: 'ACTIVE', label: 'Hoạt động' },
+          { value: 'INACTIVE', label: 'Ngừng hoạt động' },
+        ],
+      },
+    ],
+    [products],
+  )
 
   if (!isOpen) return null
+
+  const handleAddCycle = () => {
+    setEditingCycle(null)
+    setCycleFormOpen(true)
+  }
+
+  const handleEditCycle = (cycle: ProductCycle) => {
+    setEditingCycle(cycle)
+    setCycleFormOpen(true)
+  }
+
+  const handleDeleteCycle = (cycle: ProductCycle) => {
+    setDeletingCycle(cycle)
+    setCycleDeleteOpen(true)
+  }
+
+  const handleSubmitCycle = async (data: Record<string, unknown>) => {
+    const payload = {
+      assetId: item.id,
+      productId: String(data.productId),
+      cycleTimeSec: Number(data.cycleTimeSec),
+      targetPerHour: Number(data.targetPerHour),
+      status: (String(data.status) === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE') as
+        | 'ACTIVE'
+        | 'INACTIVE',
+    }
+
+    if (editingCycle) {
+      await updateCycle.mutateAsync({
+        id: editingCycle.id,
+        dto: payload,
+      })
+    } else {
+      await createCycle.mutateAsync(payload)
+    }
+  }
+
+  const handleConfirmDeleteCycle = async () => {
+    if (!deletingCycle) return
+    await deleteCycle.mutateAsync(deletingCycle.id)
+    setDeletingCycle(null)
+    setCycleDeleteOpen(false)
+  }
 
   const tabs: { id: DetailTab; label: string; icon: React.ElementType }[] = [
     { id: "general", label: "Thông tin chung", icon: ClipboardList },
@@ -115,15 +217,113 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
           )}
 
           {activeTab === "products" && (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <div className="p-3 rounded-full bg-secondary mb-3">
-                <Package size={24} className="text-muted-foreground" />
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="text-xs text-muted-foreground">
+                  Cấu hình danh sách sản phẩm chạy trên máy và chu kỳ chuẩn
+                </div>
+                <button
+                  onClick={handleAddCycle}
+                  className="flex items-center gap-2 px-3 py-2 text-xs rounded-md bg-[#00C2A8] text-black font-semibold hover:bg-[#00C2A8]/90 transition-colors"
+                >
+                  <Package size={13} />
+                  Thêm sản phẩm
+                </button>
               </div>
-              <h3 className="text-sm font-medium text-foreground">Sản phẩm & Chu kỳ</h3>
-              <p className="text-xs text-muted-foreground mt-1 max-w-[200px]">Cấu hình các sản phẩm chạy trên máy này và chu kỳ sản xuất tiêu chuẩn.</p>
+
+              <div className="overflow-hidden rounded-lg border border-border">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50">
+                    <tr>
+                      <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">STT</th>
+                      <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">MÃ SẢN PHẨM</th>
+                      <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">TÊN SẢN PHẨM</th>
+                      <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">CHU KỲ CHUẨN (GIÂY)</th>
+                      <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">SẢN LƯỢNG ĐỊNH MỨC</th>
+                      <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">TRẠNG THÁI</th>
+                      <th className="px-3 py-2 text-right text-[11px] text-muted-foreground">HÀNH ĐỘNG</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {productCycles.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-3 py-8 text-center text-xs text-muted-foreground">
+                          Chưa có dữ liệu Sản phẩm & Chu kỳ
+                        </td>
+                      </tr>
+                    ) : (
+                      productCycles.map((cycle, index) => (
+                        <tr key={cycle.id} className="border-t border-border/70">
+                          <td className="px-3 py-2 text-xs">{String(index + 1).padStart(2, '0')}</td>
+                          <td className="px-3 py-2 text-xs font-semibold text-[#00C2A8]">{cycle.productCode}</td>
+                          <td className="px-3 py-2 text-xs">{cycle.productName}</td>
+                          <td className="px-3 py-2 text-xs">{cycle.cycleTimeSec}</td>
+                          <td className="px-3 py-2 text-xs">{cycle.targetPerHour} SP/giờ</td>
+                          <td className="px-3 py-2">
+                            <Badge
+                              variant="outline"
+                              className={
+                                cycle.status === 'ACTIVE'
+                                  ? 'text-status-running border-status-running/30 bg-status-running/10'
+                                  : 'text-destructive border-destructive/30 bg-destructive/10'
+                              }
+                            >
+                              {cycle.status === 'ACTIVE' ? 'Hoạt động' : 'Ngừng hoạt động'}
+                            </Badge>
+                          </td>
+                          <td className="px-3 py-2">
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                onClick={() => handleEditCycle(cycle)}
+                                className="px-2 py-1 rounded border border-border text-xs text-muted-foreground hover:text-foreground"
+                              >
+                                Sửa
+                              </button>
+                              <button
+                                onClick={() => handleDeleteCycle(cycle)}
+                                className="px-2 py-1 rounded border border-border text-xs text-destructive hover:bg-destructive/10"
+                              >
+                                Xóa
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
+
+        <FormDialog
+          open={cycleFormOpen}
+          onOpenChange={setCycleFormOpen}
+          title="Sản phẩm & Chu kỳ"
+          description="Khai báo chu kỳ chuẩn theo sản phẩm cho thiết bị"
+          fields={cycleFormFields}
+          initialData={
+            editingCycle
+              ? {
+                  productId: editingCycle.productId,
+                  cycleTimeSec: editingCycle.cycleTimeSec,
+                  targetPerHour: editingCycle.targetPerHour,
+                  status: editingCycle.status,
+                }
+              : undefined
+          }
+          onSubmit={handleSubmitCycle}
+          isEditing={!!editingCycle}
+        />
+
+        <DeleteDialog
+          open={cycleDeleteOpen}
+          onOpenChange={setCycleDeleteOpen}
+          title={deletingCycle?.productName || ''}
+          description={`Bạn có chắc chắn muốn xóa khai báo "${deletingCycle?.productCode || ''}"?`}
+          onConfirm={handleConfirmDeleteCycle}
+        />
       </div>
     </div>
   )

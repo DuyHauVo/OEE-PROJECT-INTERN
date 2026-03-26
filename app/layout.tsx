@@ -4,7 +4,7 @@ import { Analytics } from '@vercel/analytics/next'
 import { ThemeProvider } from '@/components/theme-provider'
 import { Toaster } from '@/components/ui/sonner'
 
-import { Providers } from './providers'
+import { Providers } from './Providers'
 
 import './globals.css'
 
