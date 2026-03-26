@@ -44,17 +44,18 @@ interface AreaFormModalProps {
   isOpen: boolean
   setOpen: (open: boolean) => void
   editingArea: AreaNode | null
+  /** When set (and not editing), parent is auto-filled and locked */
+  lockedParentId?: string | null
   levels: Level[]
   areas: AreaNode[]
   onSave: (data: any) => void
 }
 
-export function AreaFormModal({ isOpen, setOpen, editingArea, levels, areas, onSave }: AreaFormModalProps) {
+export function AreaFormModal({ isOpen, setOpen, editingArea, lockedParentId, levels, areas, onSave }: AreaFormModalProps) {
   const [formData, setFormData] = useState({
     code: "",
     name: "",
     description: "",
-    levelId: "",
     parentId: "",
     status: "active" as "active" | "inactive",
   })
@@ -65,7 +66,6 @@ export function AreaFormModal({ isOpen, setOpen, editingArea, levels, areas, onS
         code: editingArea.code,
         name: editingArea.name,
         description: editingArea.description,
-        levelId: editingArea.levelId,
         parentId: editingArea.parentId || "none",
         status: editingArea.status,
       })
@@ -74,27 +74,27 @@ export function AreaFormModal({ isOpen, setOpen, editingArea, levels, areas, onS
         code: "",
         name: "",
         description: "",
-        levelId: levels[0]?.id || "",
-        parentId: "none",
+        parentId: lockedParentId ? lockedParentId : "none",
         status: "active",
       })
     }
-  }, [editingArea, levels, isOpen])
+  }, [editingArea, lockedParentId, levels, isOpen])
 
-  const getLevel = (id: string) => levels.find(l => l.id === id)
-
-  const getPossibleParents = (levelId: string) => {
-    const level = getLevel(levelId)
-    if (!level || level.order === 1) return []
-    const parentLevel = levels.find(l => l.order === level.order - 1)
-    if (!parentLevel) return []
-    return areas.filter(a => a.levelId === parentLevel.id)
+  const computeLevelIdFromParent = (parentId: string | null): string => {
+    if (!parentId) return levels[0]?.id || "factory"
+    const parent = areas.find((a) => a.id === parentId)
+    if (!parent) return levels[0]?.id || "factory"
+    const parentIdx = levels.findIndex((l) => l.id === parent.levelId)
+    return levels[Math.min(parentIdx + 1, levels.length - 1)]?.id || parent.levelId
   }
 
   const handleSave = () => {
     onSave({
-      ...formData,
-      parentId: formData.parentId === "none" ? null : formData.parentId
+      code: formData.code,
+      name: formData.name,
+      parentId: formData.parentId === "none" ? null : formData.parentId,
+      // UI-only fields are kept in local state but not sent to API:
+      // description/status/levelId are derived client-side.
     })
   }
 
@@ -129,40 +129,35 @@ export function AreaFormModal({ isOpen, setOpen, editingArea, levels, areas, onS
             />
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="level" className="text-right">Phân cấp</Label>
+            <Label htmlFor="parent" className="text-right">Trực thuộc</Label>
             <Select
-              value={formData.levelId}
-              onValueChange={(val) => setFormData({ ...formData, levelId: val, parentId: "none" })}
+              value={formData.parentId}
+              onValueChange={(val) => setFormData({ ...formData, parentId: val })}
+              disabled={Boolean(!editingArea && lockedParentId)}
             >
               <SelectTrigger className="col-span-3">
-                <SelectValue placeholder="Chọn tầng phân cấp" />
+                <SelectValue placeholder="Chọn khu vực cấp trên" />
               </SelectTrigger>
               <SelectContent>
-                {levels.map((level) => (
-                  <SelectItem key={level.id} value={level.id}>{level.name}</SelectItem>
+                {!lockedParentId && (
+                  <SelectItem value="none">Không có (Cấp cao nhất)</SelectItem>
+                )}
+                {areas.map((area) => (
+                  <SelectItem key={area.id} value={area.id}>
+                    {area.name} ({area.code})
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
-          {getPossibleParents(formData.levelId).length > 0 && (
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="parent" className="text-right">Trực thuộc</Label>
-              <Select
-                value={formData.parentId}
-                onValueChange={(val) => setFormData({ ...formData, parentId: val })}
-              >
-                <SelectTrigger className="col-span-3">
-                  <SelectValue placeholder="Chọn khu vực cấp trên" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Không có (Cấp cao nhất)</SelectItem>
-                  {getPossibleParents(formData.levelId).map((area) => (
-                    <SelectItem key={area.id} value={area.id}>{area.name} ({area.code})</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          {/* Level is derived from parent selection */}
+          <div className="grid grid-cols-4 items-center gap-4">
+            <div className="col-span-1" />
+            <div className="col-span-3 text-xs text-muted-foreground">
+              Phân cấp sẽ tự động suy ra theo cây:{" "}
+              {levels.find((l) => l.id === computeLevelIdFromParent(formData.parentId === "none" ? null : formData.parentId))?.name || "—"}
             </div>
-          )}
+          </div>
           <div className="grid grid-cols-4 items-start gap-4">
             <Label htmlFor="description" className="text-right mt-2">Mô tả</Label>
             <Textarea
@@ -179,7 +174,7 @@ export function AreaFormModal({ isOpen, setOpen, editingArea, levels, areas, onS
           <Button 
             className="bg-violet-600 hover:bg-violet-700" 
             onClick={handleSave}
-            disabled={!formData.code || !formData.name || !formData.levelId}
+            disabled={!formData.code || !formData.name}
           >
             Lưu thay đổi
           </Button>

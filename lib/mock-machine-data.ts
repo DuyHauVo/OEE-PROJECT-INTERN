@@ -7,6 +7,7 @@ export interface MachineOperationalData {
     status: "running" | "stop" | "idle" | "offline"
     startTime: number // seconds from 00:00
     endTime: number // seconds from 00:00
+    duration: number // seconds (endTime - startTime)
   }[]
   dailyStats: {
     runningTime: number // seconds
@@ -77,6 +78,7 @@ function generateMachineData(
       status: selectedStatus,
       startTime: currentTime,
       endTime: endTime,
+      duration: endTime - currentTime,
     })
 
     currentTime = endTime

@@ -2,15 +2,12 @@
 
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Zap } from "lucide-react"
 
 interface CurrentDataSourceProps {
   deviceId: string
   gatewayName: string
   status: 'Online' | 'Offline'
   lastSyncTime?: string
-  onSync?: () => void
 }
 
 export function CurrentDataSource({
@@ -18,7 +15,6 @@ export function CurrentDataSource({
   gatewayName,
   status,
   lastSyncTime,
-  onSync,
 }: CurrentDataSourceProps) {
   return (
     <Card className="p-3 border-cyan-200 bg-cyan-50/40">
@@ -43,14 +39,6 @@ export function CurrentDataSource({
         <p className="text-xs text-muted-foreground">
           Last synced: {lastSyncTime || "Never"}
         </p>
-        <Button
-          size="sm"
-          className="bg-cyan-600 hover:bg-cyan-700 text-white gap-1 h-7 px-2 text-xs"
-          onClick={onSync}
-        >
-          <Zap className="h-3 w-3" />
-          Sync from TB
-        </Button>
       </div>
     </Card>
   )

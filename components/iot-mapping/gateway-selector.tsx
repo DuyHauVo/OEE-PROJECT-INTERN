@@ -9,7 +9,7 @@ interface Gateway {
   id: string
   name: string
   code?: string
-  status: 'Online' | 'Error'
+  status: 'Online' | 'Offline'
 }
 
 interface GatewaySelectorProps {

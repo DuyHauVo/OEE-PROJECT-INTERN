@@ -1,7 +1,19 @@
-import { AuthForm } from "@/components/auth-form"
+"use client"
+
+import { useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { LoginForm } from "@/features/auth/components/LoginForm"
 
 export default function LoginPage() {
+  const router = useRouter()
+
+  useEffect(() => {
+    const token = localStorage.getItem("accessToken")
+    if (token) {
+      router.replace("/dashboard")
+    }
+  }, [router])
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-black p-4">
       <div className="w-full max-w-md space-y-8">

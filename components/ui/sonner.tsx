@@ -9,14 +9,16 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={theme as ToasterProps['theme']}
+      position="top-right"
+      richColors
       className="toaster group"
-      style={
-        {
-          '--normal-bg': 'var(--popover)',
-          '--normal-text': 'var(--popover-foreground)',
-          '--normal-border': 'var(--border)',
-        } as React.CSSProperties
-      }
+      toastOptions={{
+        classNames: {
+          // Keep default look for normal toasts, but force clear success/error colors
+          success: '!bg-emerald-600 !text-white !border-emerald-600',
+          error: '!bg-red-600 !text-white !border-red-600',
+        },
+      }}
       {...props}
     />
   )

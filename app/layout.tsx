@@ -2,8 +2,6 @@ import type { Metadata } from 'next'
 import { IBM_Plex_Sans, JetBrains_Mono } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { ThemeProvider } from '@/components/theme-provider'
-import { TasksProvider } from '@/contexts/tasks-context'
-import { ProductionProvider } from '@/lib/providers/production-provider'
 import { Toaster } from '@/components/ui/sonner'
 import { Providers } from './providers'
 import './globals.css'
@@ -51,13 +49,7 @@ export default function RootLayout({
     <html lang="vi" className={`${ibmPlex.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <body className="font-sans antialiased">
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
-          <Providers>
-            <ProductionProvider>
-              <TasksProvider>
-                {children}
-              </TasksProvider>
-            </ProductionProvider>
-          </Providers>
+          <Providers>{children}</Providers>
           <Analytics />
           <Toaster />
         </ThemeProvider>

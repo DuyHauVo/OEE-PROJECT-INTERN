@@ -3,9 +3,9 @@
 import { useMutation } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { authApi } from '@/lib/api/auth.api'
-import { useAuthStore } from '@/store/authStore'
-import type { LoginDto } from '@/lib/api/auth.api'
+import { authApi } from '@/features/auth/api/auth.api'
+import { useAuthStore } from '@/features/auth/store/authStore'
+import type { LoginDto } from '@/features/auth/api/auth.api'
 
 export function useLogin() {
   const router = useRouter()

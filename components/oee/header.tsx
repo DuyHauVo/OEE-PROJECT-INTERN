@@ -3,13 +3,15 @@
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Globe, Moon, Sun, Bell, Grid3X3 } from "lucide-react"
+import { Globe, Moon, Sun, Bell, Grid3X3, LogOut } from "lucide-react"
 import Link from "next/link"
 import { useTheme } from "next-themes"
+import { useLogout } from "@/features/auth/hooks/useLogout"
 
 export function Header() {
   const { theme, setTheme, resolvedTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
+  const { mutate: logout } = useLogout()
 
   useEffect(() => {
     setMounted(true)
@@ -57,6 +59,16 @@ export function Header() {
         
         <Button variant="ghost" size="icon" className="text-sidebar-foreground hover:bg-sidebar-accent">
           <Grid3X3 className="h-5 w-5" />
+        </Button>
+
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-sidebar-foreground hover:bg-sidebar-accent"
+          onClick={() => logout()}
+          title="Logout"
+        >
+          <LogOut className="h-5 w-5" />
         </Button>
 
         <Avatar className="h-8 w-8 bg-status-idle">

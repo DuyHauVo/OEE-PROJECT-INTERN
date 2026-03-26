@@ -11,6 +11,7 @@ interface Equipment {
   name: string
   areaId: string
   areaName: string
+  tbIotDeviceId?: string
   description: string
   status: 'active' | 'inactive'
   purchaseDate: string
@@ -107,6 +108,7 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
               <IoTMappingTab 
                 machineId={item.id} 
                 machineName={item.name}
+                tbIotDeviceId={item.tbIotDeviceId}
                 linkedDevice={item.code} // Using code as placeholder for linkedDevice
               />
             </div>

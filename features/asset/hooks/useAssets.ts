@@ -2,8 +2,8 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { assetApi } from '@/lib/api/asset.api'
-import type { CreateAssetDto, UpdateAssetDto } from '@/lib/api/asset.api'
+import { assetApi } from '@/features/asset/api/asset.api'
+import type { CreateAssetDto, UpdateAssetDto } from '@/features/asset/api/asset.api'
 
 export const ASSET_QUERY_KEY = ['assets']
 
