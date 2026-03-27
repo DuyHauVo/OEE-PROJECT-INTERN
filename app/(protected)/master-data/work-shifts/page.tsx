@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect } from "react"
 import { useWorkShifts } from "@/features/work-shifts/hooks/useWorkShifts"
 import { MasterDataLayout } from "@/components/oee/master-data-layout"
+import { DataTable, type Column } from "@/components/oee/data-table"
 import { DeleteDialog } from "@/components/oee/delete-dialog"
 import type { WorkShift, BreakTime } from "@/lib/types"
 import {
@@ -13,8 +14,6 @@ import {
   X,
   RotateCcw,
   Save,
-  Upload,
-  Download,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -43,23 +42,6 @@ function nextId() {
 
 function emptyBreak(): BreakTime {
   return { id: nextId(), from: "", to: "" }
-}
-
-// ---- Columns rendered inside the page table ----
-function StatusBadge({ status }: { status: "active" | "inactive" }) {
-  return (
-    <Badge
-      variant="secondary"
-      className={cn(
-        "text-xs font-medium",
-        status === "active"
-          ? "bg-green-100 text-green-700"
-          : "bg-slate-100 text-slate-500"
-      )}
-    >
-      {status === "active" ? "Hoạt động" : "Ngừng hoạt động"}
-    </Badge>
-  )
 }
 
 // ---- Custom Add/Edit Dialog ----
@@ -133,17 +115,17 @@ function ShiftDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-[620px] p-0 gap-0">
+      <DialogContent className="sm:max-w-[620px] p-0 gap-0 bg-background border-border">
         {/* Header */}
-        <DialogHeader className="px-6 py-5 border-b flex flex-row items-start gap-4 space-y-0">
-          <div className="p-2 rounded-lg bg-violet-100">
-            <Clock className="h-5 w-5 text-violet-600" />
+        <DialogHeader className="px-6 py-5 border-b border-border flex flex-row items-center gap-4 space-y-0">
+          <div className="p-2 rounded-lg bg-primary/10">
+            <Clock className="h-5 w-5 text-primary" />
           </div>
           <div className="flex-1">
-            <DialogTitle className="text-base font-semibold text-slate-800">
+            <DialogTitle className="text-base font-semibold text-foreground">
               {isEditing ? "Chỉnh sửa: Ca làm việc" : "Thêm mới: Ca làm việc"}
             </DialogTitle>
-            <DialogDescription className="text-sm text-slate-500 mt-0.5">
+            <DialogDescription className="text-sm text-muted-foreground mt-0.5">
               Nhập thông tin để {isEditing ? "cập nhật" : "thêm"} bản ghi mới
             </DialogDescription>
           </div>
@@ -151,11 +133,11 @@ function ShiftDialog({
 
         {/* Body */}
         <div className="px-6 py-5 space-y-5 max-h-[70vh] overflow-y-auto">
-          {/* Row 1: Mã ca + Tên ca */}
+          {/* Row 1: Shift code + shift name */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                Mã ca <span className="text-red-500">*</span>
+              <Label className="text-xs font-semibold uppercase tracking-wide text-foreground">
+                Mã ca <span className="text-destructive">*</span>
               </Label>
               <Input
                 value={form.code}
@@ -165,8 +147,8 @@ function ShiftDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                Tên ca làm việc <span className="text-red-500">*</span>
+              <Label className="text-xs font-semibold uppercase tracking-wide text-foreground">
+                Tên ca làm việc <span className="text-destructive">*</span>
               </Label>
               <Input
                 value={form.name}
@@ -177,15 +159,15 @@ function ShiftDialog({
             </div>
           </div>
 
-          {/* Row 2: Thời gian ca làm việc */}
+          {/* Row 2: Shift working hours */}
           <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <p className="text-xs font-semibold uppercase tracking-wide text-foreground">
               Thời gian ca làm việc
             </p>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label className="text-xs text-slate-500">
-                  Giờ bắt đầu <span className="text-red-500">*</span>
+                <Label className="text-xs text-muted-foreground">
+                  Giờ bắt đầu <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   type="time"
@@ -195,8 +177,8 @@ function ShiftDialog({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs text-slate-500">
-                  Giờ kết thúc <span className="text-red-500">*</span>
+                <Label className="text-xs text-muted-foreground">
+                  Giờ kết thúc <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   type="time"
@@ -208,37 +190,37 @@ function ShiftDialog({
             </div>
           </div>
 
-          {/* Row 3: Thời gian nghỉ trong ca */}
+          {/* Row 3: Break times within shift */}
           <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <p className="text-xs font-semibold uppercase tracking-wide text-foreground">
               Thời gian nghỉ trong ca
             </p>
-            <div className="border rounded-lg p-3 space-y-2 bg-slate-50">
+            <div className="border rounded-lg p-3 space-y-2 bg-secondary/30">
               {form.breakTimes.map((bt) => (
                 <div key={bt.id} className="flex items-center gap-2">
                   <div className="flex-1 space-y-1">
-                    <Label className="text-xs text-slate-500">Từ giờ</Label>
+                    <Label className="text-xs text-muted-foreground">Từ giờ</Label>
                     <Input
                       type="time"
                       value={bt.from}
                       onChange={(e) => updateBreak(bt.id, "from", e.target.value)}
-                      className="h-9 bg-white"
+                      className="h-9 bg-background"
                     />
                   </div>
-                  <span className="mt-5 text-slate-400 shrink-0">→</span>
+                  <span className="mt-5 text-muted-foreground/60 shrink-0">→</span>
                   <div className="flex-1 space-y-1">
-                    <Label className="text-xs text-slate-500">Đến giờ</Label>
+                    <Label className="text-xs text-muted-foreground">Đến giờ</Label>
                     <Input
                       type="time"
                       value={bt.to}
                       onChange={(e) => updateBreak(bt.id, "to", e.target.value)}
-                      className="h-9 bg-white"
+                      className="h-9 bg-background"
                     />
                   </div>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="mt-5 h-9 w-9 shrink-0 hover:bg-red-100 hover:text-red-500"
+                    className="mt-5 h-9 w-9 shrink-0 hover:bg-destructive/10 hover:text-destructive text-muted-foreground"
                     onClick={() => removeBreak(bt.id)}
                     disabled={form.breakTimes.length === 1}
                   >
@@ -251,7 +233,7 @@ function ShiftDialog({
                 variant="outline"
                 size="sm"
                 onClick={addBreak}
-                className="mt-1 border-dashed border-violet-400 text-violet-600 hover:bg-violet-50 hover:text-violet-700 gap-1.5"
+                className="mt-1 border-dashed text-primary hover:bg-primary/10 hover:text-primary gap-1.5"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Thêm thời gian nghỉ
@@ -259,9 +241,9 @@ function ShiftDialog({
             </div>
           </div>
 
-          {/* Row 4: Trạng thái */}
+          {/* Row 4: Status */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <Label className="text-xs font-semibold uppercase tracking-wide text-foreground">
               Trạng thái
             </Label>
             <Select
@@ -280,7 +262,7 @@ function ShiftDialog({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t flex justify-end gap-2 bg-slate-50">
+        <div className="px-6 py-4 border-t flex justify-end gap-2 bg-secondary/20">
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
@@ -292,14 +274,14 @@ function ShiftDialog({
           <Button
             variant="outline"
             onClick={handleReset}
-            className="gap-1.5 border-amber-400 text-amber-600 hover:bg-amber-50"
+            className="gap-1.5 text-status-idle border-status-idle/30 hover:bg-status-idle/10"
           >
             <RotateCcw className="h-4 w-4" />
             Đặt lại
           </Button>
           <Button
             onClick={handleSubmit}
-            className="gap-1.5 bg-violet-600 hover:bg-violet-700 text-white"
+            className="gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             <Save className="h-4 w-4" />
             Lưu
@@ -309,6 +291,62 @@ function ShiftDialog({
     </Dialog>
   )
 }
+
+const columns: Column<WorkShift>[] = [
+  {
+    key: "code",
+    header: "MÃ CA",
+    render: (item) => <span className="text-primary font-medium">{item.code}</span>,
+  },
+  {
+    key: "name",
+    header: "TÊN CA LÀM VIỆC",
+  },
+  {
+    key: "startTime",
+    header: "GIỜ BẮT ĐẦU",
+  },
+  {
+    key: "endTime",
+    header: "GIỜ KẾT THÚC",
+  },
+  {
+    key: "breakTimes",
+    header: "THỜI GIAN NGHỈ",
+    render: (item) => (
+      item.breakTimes.length > 0 ? (
+        <div className="flex flex-wrap gap-1">
+          {item.breakTimes.map((bt) => (
+            <span
+              key={bt.id}
+              className="inline-flex items-center gap-1 text-[11px] bg-secondary text-secondary-foreground border border-border/50 rounded px-1.5 py-0.5"
+            >
+              {bt.from} – {bt.to}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <span className="text-muted-foreground text-xs">—</span>
+      )
+    )
+  },
+  {
+    key: "status",
+    header: "TRẠNG THÁI",
+    render: (item) => (
+      <Badge
+        variant="outline"
+        className={
+          item.status === "active"
+            ? "text-status-running border-status-running/30 bg-status-running/10"
+            : "text-muted-foreground border-muted bg-muted/50"
+        }
+      >
+        {item.status === "active" ? "Hoạt động" : "Ngừng hoạt động"}
+      </Badge>
+    ),
+  },
+]
 
 // ---- Main Page ----
 export default function WorkShiftsPage() {
@@ -321,15 +359,8 @@ export default function WorkShiftsPage() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<WorkShift | null>(null)
   const [deletingItem, setDeletingItem] = useState<WorkShift | null>(null)
-  const [search, setSearch] = useState("")
 
   const nextCode = `CA${String(shifts.length + 1).padStart(3, "0")}`
-
-  const filtered = shifts.filter(
-    (s) =>
-      s.name.toLowerCase().includes(search.toLowerCase()) ||
-      s.code.toLowerCase().includes(search.toLowerCase())
-  )
 
   const handleAdd = () => {
     setEditingItem(null)
@@ -359,6 +390,7 @@ export default function WorkShiftsPage() {
 
   const handleConfirmDelete = async () => {
     if (deletingItem) setShifts((prev) => prev.filter((s) => s.id !== deletingItem.id))
+    setDeleteOpen(false)
   }
 
   return (
@@ -370,138 +402,17 @@ export default function WorkShiftsPage() {
         iconColor="bg-chart-4/15 text-chart-4"
         totalRecords={shifts.length}
       >
-        {/* Toolbar */}
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <Input
-            placeholder="Tìm kiếm theo tên hoặc mã ca..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="max-w-xs h-9 border-slate-300"
-          />
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 border-slate-300 text-slate-700"
-            >
-              <Upload className="h-4 w-4 mr-2" />
-              Nhập File
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 border-slate-300 text-slate-700"
-            >
-              <Download className="h-4 w-4 mr-2" />
-              Xuất File
-            </Button>
-            <Button
-              onClick={handleAdd}
-              className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white h-9"
-            >
-              <Plus className="h-4 w-4" />
-              Thêm Mới
-            </Button>
-          </div>
-        </div>
-
-        {/* Table */}
-        <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50">
-                <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-700 w-8">
-                  <input type="checkbox" className="rounded border-slate-300" />
-                </th>
-                <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-700">
-                  Mã ca
-                </th>
-                <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-700">
-                  Tên ca làm việc
-                </th>
-                <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-700">
-                  Giờ bắt đầu
-                </th>
-                <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-700">
-                  Giờ kết thúc
-                </th>
-                <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-700">
-                  Thời gian nghỉ
-                </th>
-                <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-700">
-                  Hành động
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="text-center py-12 text-slate-500">
-                    Không có dữ liệu
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((shift) => (
-                  <tr
-                    key={shift.id}
-                    className="hover:bg-slate-50 transition-colors"
-                  >
-                    <td className="px-4 py-3">
-                      <input type="checkbox" className="rounded border-slate-300" />
-                    </td>
-                    <td className="px-4 py-3 font-medium text-blue-600">
-                      {shift.code}
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">{shift.name}</td>
-                    <td className="px-4 py-3 text-slate-600">{shift.startTime}</td>
-                    <td className="px-4 py-3 text-slate-600">{shift.endTime}</td>
-                    <td className="px-4 py-3">
-                      {shift.breakTimes.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {shift.breakTimes.map((bt) => (
-                            <span
-                              key={bt.id}
-                              className="inline-flex items-center gap-1 text-xs bg-slate-100 text-slate-600 border border-slate-200 rounded px-1.5 py-0.5"
-                            >
-                              {bt.from} – {bt.to}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-slate-400 text-xs">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-                          onClick={() => handleEdit(shift)}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7 text-slate-500 hover:bg-red-50 hover:text-red-600"
-                          onClick={() => handleDelete(shift)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination info */}
-        <p className="text-xs text-muted-foreground mt-3">
-          Hiển thị {filtered.length} / {shifts.length} bản ghi
-        </p>
+        <DataTable
+          columns={columns}
+          data={shifts}
+          searchPlaceholder="Tìm theo tên hoặc mã ca..."
+          onAdd={handleAdd}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          exportFileName="ca_lam_viec"
+          displayKey="name"
+          secondaryKey="code"
+        />
       </MasterDataLayout>
 
       <ShiftDialog
@@ -517,8 +428,8 @@ export default function WorkShiftsPage() {
         onOpenChange={setDeleteOpen}
         title={deletingItem?.name || ""}
         onConfirm={handleConfirmDelete}
+        description={`Bạn có chắc muốn xóa ca làm việc "${deletingItem?.name}"?`}
       />
     </>
   )
 }
-

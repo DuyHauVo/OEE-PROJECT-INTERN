@@ -27,7 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
-import { Upload, Download, Plus, Trash2, Pencil, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, FileSpreadsheet, CheckCircle2, AlertCircle } from "lucide-react"
+import { Upload, Download, Plus, Trash2, Pencil, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, FileSpreadsheet, CheckCircle2, AlertCircle, Eye } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 export interface Column<T> {
@@ -42,6 +42,7 @@ interface DataTableProps<T> {
   data: T[]
   searchPlaceholder?: string
   onAdd?: () => void
+  onView?: (item: T) => void
   onEdit?: (item: T) => void
   onDelete?: (item: T) => void
   showImportExport?: boolean
@@ -50,6 +51,7 @@ interface DataTableProps<T> {
   exportFileName?: string
   displayKey?: keyof T
   secondaryKey?: keyof T
+  groupBy?: keyof T | ((item: T) => string)
 }
 
 export function DataTable<T extends { id: string }>({
@@ -57,6 +59,7 @@ export function DataTable<T extends { id: string }>({
   data,
   searchPlaceholder = "Tìm kiếm...",
   onAdd,
+  onView,
   onEdit,
   onDelete,
   showImportExport = true,
@@ -65,6 +68,7 @@ export function DataTable<T extends { id: string }>({
   exportFileName = "data",
   displayKey,
   secondaryKey,
+  groupBy,
 }: DataTableProps<T>) {
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set())
@@ -96,8 +100,16 @@ export function DataTable<T extends { id: string }>({
     })
   })
 
-  const totalPages = Math.ceil(filteredData.length / pageSize)
-  const paginatedData = filteredData.slice(
+  // If groupBy is provided, sort data by group before paginating to keep groups together
+  const sortedAndFilteredData = [...filteredData].sort((a, b) => {
+    if (!groupBy) return 0
+    const groupA = typeof groupBy === 'function' ? groupBy(a) : String(getValue(a, String(groupBy)) || "")
+    const groupB = typeof groupBy === 'function' ? groupBy(b) : String(getValue(b, String(groupBy)) || "")
+    return groupA.localeCompare(groupB)
+  })
+
+  const totalPages = Math.ceil(sortedAndFilteredData.length / pageSize)
+  const paginatedData = sortedAndFilteredData.slice(
     (currentPage - 1) * pageSize,
     currentPage * pageSize
   )
@@ -120,7 +132,7 @@ export function DataTable<T extends { id: string }>({
     setSelectedItems(newSelected)
   }
 
-  const getValue = (item: T, key: string): unknown => {
+  function getValue(item: T, key: string): unknown {
     if (key.includes('.')) {
       const keys = key.split('.')
       let value: unknown = item
@@ -151,8 +163,8 @@ export function DataTable<T extends { id: string }>({
     const headers = columns.map(col => col.header).join(",")
     const rows = data.map(item => 
       columns.map(col => {
-        const value = getValue(item, String(col.key))
-        return `"${String(value ?? "").replace(/"/g, '""')}"`
+        const val = getValue(item, String(col.key))
+        return `"${String(val ?? "").replace(/"/g, '""')}"`
       }).join(",")
     ).join("\n")
     
@@ -178,6 +190,61 @@ export function DataTable<T extends { id: string }>({
     link.download = `${exportFileName}_template.csv`
     link.click()
   }
+
+  const renderRow = (item: T) => (
+    <TableRow key={item.id}>
+      <TableCell>
+        <Checkbox
+          checked={selectedItems.has(item.id)}
+          onCheckedChange={() => toggleSelect(item.id)}
+        />
+      </TableCell>
+      {columns.map((column) => (
+        <TableCell key={String(column.key)} className={column.className}>
+          {column.render
+            ? column.render(item)
+            : String(getValue(item, String(column.key)) ?? "")}
+        </TableCell>
+      ))}
+      <TableCell className="text-right">
+        <div className="flex items-center justify-end gap-1">
+          {onView && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onView(item)}
+              className="h-8 w-8 text-muted-foreground hover:text-primary"
+              title="Xem chi tiết"
+            >
+              <Eye className="h-4 w-4" />
+            </Button>
+          )}
+          {onEdit && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onEdit(item)}
+              className="h-8 w-8 text-muted-foreground hover:text-primary"
+              title="Chỉnh sửa"
+            >
+              <Pencil className="h-4 w-4" />
+            </Button>
+          )}
+          {onDelete && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onDelete(item)}
+              className="h-8 w-8 text-muted-foreground hover:text-destructive"
+              title="Xóa"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      </TableCell>
+    </TableRow>
+  )
 
   return (
     <div className="space-y-4">
@@ -232,49 +299,29 @@ export function DataTable<T extends { id: string }>({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {paginatedData.map((item) => (
-              <TableRow key={item.id}>
-                <TableCell>
-                  <Checkbox
-                    checked={selectedItems.has(item.id)}
-                    onCheckedChange={() => toggleSelect(item.id)}
-                  />
-                </TableCell>
-                {columns.map((column) => (
-                  <TableCell key={String(column.key)} className={column.className}>
-                    {column.render
-                      ? column.render(item)
-                      : String(getValue(item, String(column.key)) ?? "")}
-                  </TableCell>
-                ))}
-                <TableCell className="text-right">
-                  <div className="flex items-center justify-end gap-1">
-                    {onEdit && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => onEdit(item)}
-                        className="h-8 w-8 text-muted-foreground hover:text-primary"
-                        title="Chỉnh sửa"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                    )}
-                    {onDelete && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => onDelete(item)}
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        title="Xóa"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
+            {(() => {
+              if (!groupBy) {
+                return paginatedData.map(item => renderRow(item))
+              }
+              
+              let currentGroup: string | null = null;
+              return paginatedData.map(item => {
+                const groupValue = typeof groupBy === 'function' ? groupBy(item) : String(getValue(item, String(groupBy)) || "Chưa xác định");
+                const rows = [];
+                if (groupValue !== currentGroup) {
+                  currentGroup = groupValue;
+                  rows.push(
+                    <TableRow key={`group-${groupValue}`} className="bg-muted/30 hover:bg-muted/30">
+                      <TableCell colSpan={columns.length + 2} className="py-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground border-y border-border/50 bg-secondary/20">
+                        {groupValue}
+                      </TableCell>
+                    </TableRow>
+                  );
+                }
+                rows.push(renderRow(item));
+                return rows;
+              });
+            })()}
           </TableBody>
         </Table>
       </div>

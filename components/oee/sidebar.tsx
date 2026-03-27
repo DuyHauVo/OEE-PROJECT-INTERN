@@ -50,6 +50,15 @@ interface NavModule {
 
 const modules: NavModule[] = [
   {
+    id: "dashboard",
+    title: "Dashboard",
+    icon: LayoutDashboard,
+    color: "bg-indigo-500",
+    items: [
+      { title: "Tổng quan hệ thống", href: "/dashboard", icon: LayoutDashboard },
+    ],
+  },
+  {
     id: "master-data",
     title: "Thiết lập dữ liệu cơ bản",
     icon: Package,
@@ -120,15 +129,6 @@ const modules: NavModule[] = [
       { title: "DataHub", href: "/system/settings/datahub", icon: Radio },
     ],
   },
-  {
-    id: "dashboard",
-    title: "Dashboard",
-    icon: LayoutDashboard,
-    color: "bg-indigo-500",
-    items: [
-      { title: "Tổng quan hệ thống", href: "/dashboard", icon: LayoutDashboard },
-    ],
-  },
 ]
 
 export function Sidebar() {
@@ -165,15 +165,7 @@ export function Sidebar() {
       {/* Logo */}
       <div className="p-4 border-b border-sidebar-border">
         <Link href="/dashboard" className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-primary flex items-center justify-center shadow-md">
-            <span className="text-primary-foreground font-bold text-lg">DI</span>
-          </div>
-          <div className="flex flex-col">
-            <span className="text-sidebar-foreground font-bold text-base tracking-wide">
-              DATA <span className="text-primary">INSIGHT</span>
-            </span>
-            <span className="text-sidebar-foreground/50 text-[10px] tracking-wider">OEE MANAGEMENT</span>
-          </div>
+          <img src="/logo.png" alt="OEE Management Logo" className="h-[42px] object-contain" />
         </Link>
       </div>
 

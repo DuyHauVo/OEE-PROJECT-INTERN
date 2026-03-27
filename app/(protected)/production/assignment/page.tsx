@@ -456,7 +456,7 @@ export default function ProductionAssignmentPage() {
                 </div>
               )}
             </div>
-            {/* Mã sản phẩm with dropdown - MUST select from existing products */}
+            {/* Product code dropdown - MUST select from existing products */}
             <div>
               <Label className="text-sm font-medium">
                 Mã sản phẩm <span className="text-red-500">*</span>

@@ -172,6 +172,9 @@ export default function ProductionAreasPage() {
             levels={levels}
             selectedNode={selectedNode}
             setSelectedNode={setSelectedNode}
+            onRename={(id, newName) =>
+              updateGroupNode.mutate({ id, dto: { name: newName } })
+            }
           />
         </div>
 

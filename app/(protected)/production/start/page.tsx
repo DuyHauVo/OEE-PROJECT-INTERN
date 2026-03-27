@@ -779,7 +779,7 @@ export default function TaskSelectionPage() {
         </div>
         )}
     </div>
-      {/* View Dialog (Hình 1 & 2) */}
+      {/* View Dialog (Figure 1 & 2) */}
       <Dialog open={viewDialogOpen} onOpenChange={setViewDialogOpen}>
         <DialogContent className="sm:max-w-lg p-0 overflow-hidden">
           <DialogHeader className="bg-slate-700 text-white px-6 py-4">
@@ -874,7 +874,7 @@ export default function TaskSelectionPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Task Detail Modal - displayed when clicking "Bắt đầu" */}
+      {/* Task Detail Modal - displayed when clicking "Start" */}
       <TaskDetailModal
         task={selectedTask || null}
         open={startDialogOpen}
@@ -945,7 +945,7 @@ export default function TaskSelectionPage() {
         }}
       />
 
-      {/* Production Update Dialog (Hình 4) */}
+      {/* Production Update Dialog (Figure 4) */}
       <Dialog open={false && updateDialogOpen} onOpenChange={(open) => { if (!open) setIsRunning(false); setUpdateDialogOpen(open) }}>
         <DialogContent className="sm:max-w-6xl max-h-[95vh] overflow-y-auto p-0">
           {/* Header */}
@@ -1105,7 +1105,7 @@ export default function TaskSelectionPage() {
 
             {/* NG and Stoppage sections */}
             <div className="grid grid-cols-2 gap-6">
-              {/* Cập nhật NG */}
+              {/* Update NG */}
               <Card className="p-4">
                 <h3 className="font-semibold text-center mb-4">Cập nhật NG</h3>
                 <div className="grid grid-cols-2 gap-4 mb-4">
@@ -1187,7 +1187,7 @@ export default function TaskSelectionPage() {
                 </div>
               </Card>
 
-              {/* Nguyên nhân ngừng máy */}
+              {/* Machine stoppage reasons */}
               <Card className="p-4">
                 <h3 className="font-semibold text-center mb-4">Nguyên nhân ngừng máy</h3>
                 <div className="grid grid-cols-2 gap-4 mb-4">

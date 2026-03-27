@@ -23,7 +23,7 @@ export function Header() {
     <header className="h-14 bg-sidebar flex items-center justify-between px-6 border-b border-sidebar-border sticky top-0 z-50">
       <div className="flex items-center gap-4">
         <h1 className="text-sidebar-foreground font-semibold tracking-wider text-lg">
-          NHÀ MÁY CHUYỂN ĐỔI SỐ
+          DI.SEEP OEE
         </h1>
       </div>
 

@@ -1,28 +1,60 @@
 'use client'
 
 import React, { useState, useMemo } from "react"
-import { Search, Plus } from "lucide-react"
+import { Cpu } from "lucide-react"
 import { DeleteDialog } from "@/components/oee/delete-dialog"
-import { useAssets, useCreateAsset, useUpdateAsset, useDeleteAsset } from "@/features/asset/hooks/useAssets"
+import { useMappedAssets, useCreateAsset, useUpdateAsset, useDeleteAsset, type Equipment } from "@/features/asset/hooks/useAssets"
 import { useGroupNodes } from "@/features/group-node/hooks/useGroupNodes"
-import { EquipmentTable } from "@/features/asset/components/EquipmentTable"
 import { EquipmentFormModal } from "@/features/asset/components/EquipmentFormModal"
 import { EquipmentDetailModal } from "@/features/asset/components/EquipmentDetailModal"
+import { MasterDataLayout } from "@/components/oee/master-data-layout"
+import { DataTable, type Column } from "@/components/oee/data-table"
+import { Badge } from "@/components/ui/badge"
+import { toDateString } from "@/lib/date-utils"
 
-interface Equipment {
-  id: string
-  code: string
-  name: string
-  areaId: string
-  areaName: string
-  tbIotDeviceId?: string
-  description: string
-  status: 'active' | 'inactive'
-  purchaseDate: string
-}
+const columns: Column<Equipment>[] = [
+  {
+    key: "code",
+    header: "MÃ THIẾT BỊ",
+    render: (item) => <span className="text-primary font-medium">{item.code}</span>,
+  },
+  {
+    key: "name",
+    header: "TÊN THIẾT BỊ",
+  },
+  {
+    key: "areaName",
+    header: "KHU VỰC",
+    render: (item) => (
+      <span className="flex items-center gap-1">
+        <Cpu size={14} className="text-muted-foreground" />
+        {item.areaName}
+      </span>
+    )
+  },
+  {
+    key: "description",
+    header: "MÔ TẢ",
+  },
+  {
+    key: "status",
+    header: "TRẠNG THÁI",
+    render: (item) => (
+      <Badge
+        variant="outline"
+        className={
+          item.status === "active"
+            ? "text-status-running border-status-running/30 bg-status-running/10"
+            : "text-muted-foreground border-muted bg-muted/50"
+        }
+      >
+        {item.status === "active" ? "Hoạt động" : "Ngừng hoạt động"}
+      </Badge>
+    ),
+  },
+]
 
 export default function EquipmentPage() {
-  const [search, setSearch] = useState("")
   const [configMachine, setConfigMachine] = useState<Equipment | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -30,7 +62,7 @@ export default function EquipmentPage() {
   const [deletingItem, setDeletingItem] = useState<Equipment | null>(null)
 
   // Feature hooks
-  const { data: rawAssets = [], isLoading: isLoadingAssets } = useAssets()
+  const { data: equipmentList = [] } = useMappedAssets()
   const { data: rawGroupNodes = [] } = useGroupNodes()
   const createAsset = useCreateAsset()
   const updateAsset = useUpdateAsset()
@@ -41,45 +73,23 @@ export default function EquipmentPage() {
     rawGroupNodes.map((n: any) => ({ id: n.id, name: n.name })),
   [rawGroupNodes])
 
-  // Map Assets to local Equipment format
-  const equipmentList = useMemo<Equipment[]>(() => {
-    return rawAssets.map((item: any) => {
-      return {
-        id: item.id,
-        code: item.code,
-        name: item.name,
-        areaId: item.groupNode?.id || item.groupNodeId || "",
-        areaName: item.groupNode?.name || "Chưa xác định",
-        tbIotDeviceId: item.tbIotDeviceId,
-        description: item.description || "",
-        status: item.status?.toLowerCase() === 'active' ? 'active' : 'inactive',
-        purchaseDate: item.purchaseDate,
-      }
-    })
-  }, [rawAssets])
-
-  const filtered = equipmentList.filter(
-    (e) =>
-      !search ||
-      e.name.toLowerCase().includes(search.toLowerCase()) ||
-      e.code.toLowerCase().includes(search.toLowerCase())
-  )
-
   const handleAdd = () => {
     setEditingItem(null)
     setFormOpen(true)
   }
 
-  const handleEdit = (item: Equipment, e: React.MouseEvent) => {
-    e.stopPropagation()
+  const handleEdit = (item: Equipment) => {
     setEditingItem(item)
     setFormOpen(true)
   }
 
-  const handleDeleteClick = (item: Equipment, e: React.MouseEvent) => {
-    e.stopPropagation()
+  const handleDeleteClick = (item: Equipment) => {
     setDeletingItem(item)
     setDeleteOpen(true)
+  }
+
+  const handleOpenDetail = (item: Equipment) => {
+    setConfigMachine(item)
   }
 
   const handleSubmit = (data: Record<string, unknown>) => {
@@ -89,15 +99,11 @@ export default function EquipmentPage() {
       groupNodeId: data.areaId,
       description: data.description || "",
       status: String(data.status).toUpperCase(),
-      purchaseDate: data.purchaseDate || new Date().toISOString().split('T')[0],
+      purchaseDate: data.purchaseDate || toDateString(new Date()),
     }
 
     if (editingItem) {
       updateAsset.mutate({ id: editingItem.id, dto: payload })
-      // If the edited item is currently open in detail view, update it
-      if (configMachine?.id === editingItem.id) {
-        // Technically it should update via state/query, but this is a safeguard
-      }
     } else {
       createAsset.mutate(payload)
     }
@@ -115,64 +121,27 @@ export default function EquipmentPage() {
 
   return (
     <>
-      <div className="flex flex-col gap-4">
-        {/* Page header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-lg font-bold font-mono text-foreground">Thiết bị</h1>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Quản lý danh sách thiết bị và cấu hình kết nối IoT
-            </p>
-          </div>
-          <button
-            onClick={handleAdd}
-            className="flex items-center gap-2 px-3 py-2 text-sm rounded-md bg-[#00C2A8] font-semibold hover:bg-[#00C2A8]/90 transition-colors"
-          >
-            <Plus size={14} />
-            Thêm thiết bị
-          </button>
-        </div>
-
-        {/* Search bar */}
-        <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-card border border-border max-w-sm">
-          <Search size={13} className="text-muted-foreground shrink-0" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm theo tên hoặc mã thiết bị..."
-            className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
-          />
-        </div>
-
-        {/* Stats view */}
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span className="font-mono">
-            <span className="text-foreground font-semibold">{equipmentList.length}</span> thiết bị
-          </span>
-          <span className="text-border">|</span>
-          <span>
-            <span className="text-[#10B981] font-semibold">
-              {equipmentList.filter((e) => e.status === "active").length}
-            </span>{" "}
-            hoạt động
-          </span>
-          <span className="text-border">|</span>
-          <span>
-            <span className="text-muted-foreground font-semibold">
-              {equipmentList.filter((e) => e.status === "inactive").length}
-            </span>{" "}
-            ngừng
-          </span>
-        </div>
-
-        {/* Equipment list — grouped by area component */}
-        <EquipmentTable
-          equipmentList={filtered}
+      <MasterDataLayout
+        title="Thiết bị"
+        description="Quản lý danh sách thiết bị và cấu hình kết nối IoT"
+        icon={Cpu}
+        iconColor="bg-violet-500/15 text-violet-600"
+        totalRecords={equipmentList.length}
+      >
+        <DataTable
+          columns={columns}
+          data={equipmentList}
+          searchPlaceholder="Tìm theo tên hoặc mã thiết bị..."
+          onAdd={handleAdd}
+          onView={handleOpenDetail}
           onEdit={handleEdit}
           onDelete={handleDeleteClick}
-          onOpenDetail={setConfigMachine}
+          exportFileName="thiet_bi"
+          displayKey="name"
+          secondaryKey="code"
+          groupBy="areaName"
         />
-      </div>
+      </MasterDataLayout>
 
       <EquipmentFormModal
         isOpen={formOpen}
@@ -186,7 +155,7 @@ export default function EquipmentPage() {
         item={configMachine!}
         isOpen={!!configMachine}
         onClose={() => setConfigMachine(null)}
-        onEdit={handleEdit}
+        onEdit={(item) => handleEdit(item)}
       />
 
       <DeleteDialog

@@ -118,7 +118,7 @@ const equipmentColumns: Column<Equipment>[] = [
   {
     key: "status",
     header: "TRẠNG THÁI",
-    render: (item) => <StatusBadge status={item.status} />,
+    render: (item) => <StatusBadge status={String(item.status).toLowerCase() as any} />,
   },
 ]
 
@@ -134,7 +134,7 @@ const productColumns: Column<Product>[] = [
   {
     key: "status",
     header: "TRẠNG THÁI",
-    render: (item) => <StatusBadge status={item.status} />,
+    render: (item) => <StatusBadge status={String(item.status).toLowerCase() as "active" | "inactive"} />,
   },
 ]
 
@@ -149,7 +149,7 @@ const areaColumns: Column<ProductionArea>[] = [
   {
     key: "status",
     header: "TRẠNG THÁI",
-    render: (item) => <StatusBadge status={item.status} />,
+    render: (item) => <StatusBadge status={String(item.status).toLowerCase() as any} />,
   },
 ]
 
@@ -164,7 +164,7 @@ const stoppageReasonColumns: Column<StoppageReason>[] = [
   {
     key: "status",
     header: "TRẠNG THÁI",
-    render: (item) => <StatusBadge status={item.status} />,
+    render: (item) => <StatusBadge status={String(item.status).toLowerCase() as any} />,
   },
 ]
 
@@ -179,7 +179,7 @@ const ngReasonColumns: Column<NGReason>[] = [
   {
     key: "status",
     header: "TRẠNG THÁI",
-    render: (item) => <StatusBadge status={item.status} />,
+    render: (item) => <StatusBadge status={String(item.status).toLowerCase() as any} />,
   },
 ]
 
@@ -195,7 +195,7 @@ const workShiftColumns: Column<WorkShift>[] = [
   {
     key: "status",
     header: "TRẠNG THÁI",
-    render: (item) => <StatusBadge status={item.status} />,
+    render: (item) => <StatusBadge status={String(item.status).toLowerCase() as any} />,
   },
 ]
 
@@ -210,7 +210,7 @@ const workScheduleColumns: Column<WorkSchedule>[] = [
   {
     key: "status",
     header: "TRẠNG THÁI",
-    render: (item) => <StatusBadge status={item.status} />,
+    render: (item) => <StatusBadge status={String(item.status).toLowerCase() as any} />,
   },
 ]
 
@@ -230,7 +230,7 @@ const processColumns: Column<Process>[] = [
   {
     key: "status",
     header: "TRẠNG THÁI",
-    render: (item) => <StatusBadge status={item.status} />,
+    render: (item) => <StatusBadge status={String(item.status).toLowerCase() as any} />,
   },
 ]
 
@@ -251,7 +251,7 @@ const productionProcessColumns: Column<ProductionProcess>[] = [
   {
     key: "status",
     header: "TRẠNG THÁI",
-    render: (item) => <StatusBadge status={item.status} />,
+    render: (item) => <StatusBadge status={String(item.status).toLowerCase() as any} />,
   },
 ]
 

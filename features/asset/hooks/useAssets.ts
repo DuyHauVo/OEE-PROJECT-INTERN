@@ -1,5 +1,6 @@
 'use client'
 
+import React, { useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { assetApi } from '@/features/asset/api/asset.api'
@@ -56,3 +57,42 @@ export function useDeleteAsset() {
     },
   })
 }
+
+export interface Equipment {
+  id: string
+  code: string
+  name: string
+  areaId: string
+  areaName: string
+  tbIotDeviceId?: string
+  description: string
+  status: 'active' | 'inactive'
+  purchaseDate: string
+}
+
+export function useMappedAssets(): {
+  data: Equipment[]
+  isLoading: boolean
+} {
+  const { data: rawAssets = [], isLoading } = useAssets()
+
+  const equipmentList = useMemo<Equipment[]>(() => {
+    return rawAssets.map((item: any) => ({
+      id: item.id,
+      code: item.code,
+      name: item.name,
+      areaId: item.groupNode?.id || item.groupNodeId || "",
+      areaName: item.groupNode?.name || "Chưa xác định",
+      tbIotDeviceId: item.tbIotDeviceId,
+      description: item.description || "",
+      status: item.status?.toLowerCase() === 'active' ? 'active' : 'inactive',
+      purchaseDate: item.purchaseDate,
+    }))
+  }, [rawAssets])
+
+  return {
+    data: equipmentList,
+    isLoading,
+  }
+}
+
