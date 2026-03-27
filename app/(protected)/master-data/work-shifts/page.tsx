@@ -133,7 +133,7 @@ function ShiftDialog({
 
         {/* Body */}
         <div className="px-6 py-5 space-y-5 max-h-[70vh] overflow-y-auto">
-          {/* Row 1: Mã ca + Tên ca */}
+          {/* Row 1: Shift code + shift name */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold uppercase tracking-wide text-foreground">
@@ -159,7 +159,7 @@ function ShiftDialog({
             </div>
           </div>
 
-          {/* Row 2: Thời gian ca làm việc */}
+          {/* Row 2: Shift working hours */}
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-foreground">
               Thời gian ca làm việc
@@ -190,7 +190,7 @@ function ShiftDialog({
             </div>
           </div>
 
-          {/* Row 3: Thời gian nghỉ trong ca */}
+          {/* Row 3: Break times within shift */}
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-foreground">
               Thời gian nghỉ trong ca
@@ -241,7 +241,7 @@ function ShiftDialog({
             </div>
           </div>
 
-          {/* Row 4: Trạng thái */}
+          {/* Row 4: Status */}
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold uppercase tracking-wide text-foreground">
               Trạng thái
@@ -433,4 +433,3 @@ export default function WorkShiftsPage() {
     </>
   )
 }
-

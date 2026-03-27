@@ -439,7 +439,7 @@ export default function WeeklyPlanPage() {
                   </tr>
                 ))}
 
-                {/* SL MỤC TIÊU row */}
+                {/* Target quantity row */}
                 <tr className="border-t-2 border-slate-300 bg-slate-50">
                   <td className="p-3 border-r">
                     <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">SL Mục tiêu</span>
@@ -462,7 +462,7 @@ export default function WeeklyPlanPage() {
                   })}
                 </tr>
 
-                {/* SL HOÀN THÀNH row */}
+                {/* Completed quantity row */}
                 <tr className="border-t border-slate-200 bg-green-50/50">
                   <td className="p-3 border-r">
                     <span className="text-xs font-bold text-green-700 uppercase tracking-wide">SL Hoàn thành</span>
@@ -492,7 +492,7 @@ export default function WeeklyPlanPage() {
       {/* Bottom panels: Machine stats + Task list */}
       <div className="grid grid-cols-2 gap-4">
 
-        {/* Thống kê theo máy */}
+        {/* Machine statistics */}
         <Card className="p-0 overflow-hidden">
           <div className="flex items-center gap-2 px-4 py-3 border-b">
             <div className="p-1.5 bg-slate-100 rounded">
@@ -589,7 +589,7 @@ export default function WeeklyPlanPage() {
           </div>
         </Card>
 
-        {/* Danh sách nhiệm vụ */}
+        {/* Task list */}
         <Card className="p-0 overflow-hidden flex flex-col">
           <div className="flex items-center justify-between px-4 py-3 border-b shrink-0">
             <div className="flex items-center gap-2">

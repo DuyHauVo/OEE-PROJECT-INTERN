@@ -27,17 +27,17 @@ export default function OEEAAnalysisPage() {
 
         {/* Three Top 10 Charts */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {/* Phay Chart */}
+          {/* Milling Chart */}
           <Card className="p-6 border-slate-200 animate-in fade-in slide-in-from-left-4">
             <Top10Chart area="P" title="Top 10 Run Time - Phay" />
           </Card>
 
-          {/* Tiện Chart */}
+          {/* Turning Chart */}
           <Card className="p-6 border-slate-200 animate-in fade-in">
             <Top10Chart area="T" title="Top 10 Run Time - Tiện" />
           </Card>
 
-          {/* Hàn Chart */}
+          {/* Welding Chart */}
           <Card className="p-6 border-slate-200 animate-in fade-in slide-in-from-right-4">
             <Top10Chart area="H" title="Top 10 Run Time - Hàn" />
           </Card>

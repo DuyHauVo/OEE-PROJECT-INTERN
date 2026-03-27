@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   generator: 'v0.app',
   icons: {
     icon: '/favicon.png',
-    apple: '/favicon.png', // Sử dụng luôn favicon.png làm apple touch icon
+    apple: '/favicon.png', // Use favicon.png as apple touch icon
   },
 }
 

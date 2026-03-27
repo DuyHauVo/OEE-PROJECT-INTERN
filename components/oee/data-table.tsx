@@ -100,7 +100,7 @@ export function DataTable<T extends { id: string }>({
     })
   })
 
-  // Nếu có groupBy, sort dữ liệu theo group trước khi phân trang để tránh group lộn xộn
+  // If groupBy is provided, sort data by group before paginating to keep groups together
   const sortedAndFilteredData = [...filteredData].sort((a, b) => {
     if (!groupBy) return 0
     const groupA = typeof groupBy === 'function' ? groupBy(a) : String(getValue(a, String(groupBy)) || "")

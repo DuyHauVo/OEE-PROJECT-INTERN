@@ -133,7 +133,7 @@ export const mockMachineOperationalData = generateMonthData()
 
 // Legacy data format for compatibility
 export const mockMachineData = [
-  // Khu P (Phay)
+  // Area P (Milling)
   {
     machineId: "P1",
     runningTime: 68400, // 19 hours
@@ -177,7 +177,7 @@ export const mockMachineData = [
     offlineTime: 5400, // 1.5 hours
   },
 
-  // Khu T (Tiện)
+  // Zone T (Lathe)
   {
     machineId: "T1",
     runningTime: 61200, // 17 hours
@@ -207,7 +207,7 @@ export const mockMachineData = [
     offlineTime: 6000, // 1.67 hours
   },
 
-  // Khu H (Hàn)
+  // Zone H (Welding)
   {
     machineId: "H1",
     runningTime: 62400, // 17.33 hours
@@ -230,7 +230,7 @@ export const mockMachineData = [
     offlineTime: 5760, // 1.6 hours
   },
 
-  // Khu M (Mài)
+  // Zone M (Grinding)
   {
     machineId: "M1",
     runningTime: 75600, // 21 hours
