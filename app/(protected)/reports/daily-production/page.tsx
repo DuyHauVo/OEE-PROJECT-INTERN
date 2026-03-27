@@ -420,22 +420,22 @@ export default function DailyProductionReportPage() {
             <Table>
               <TableHeader className="sticky top-0 bg-muted/50 z-10">
                 <TableRow>
-                  <TableHead className="text-xs font-semibold uppercase w-12">STT</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-32">Ngày SX</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-32">Mã JobID</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-32">Mã SP</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-28">SL Mục tiêu</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-28">Công đoạn</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-28">Thiết bị</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-24">SL Thực tế</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-20">SL NG</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-28">TG Bắt đầu</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-28">TG Kết thúc</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-24">TG Máy chạy</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-24">Tỷ lệ máy (%)</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-24">Hiệu suất (%)</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-20">Tỷ lệ NG (%)</TableHead>
-                  <TableHead className="text-xs font-semibold uppercase min-w-20">OEE (%)</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap w-8">STT</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap">Ngày SX</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap">Mã Job</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap">Mã SP</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap text-right">Mục tiêu</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap">CĐoạn</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap">Máy</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap text-right">TTế</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap text-right">NG</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap text-center">BĐầu</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap text-center">KThúc</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap text-right">Chạy(h)</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap text-right">A(%)</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap text-right">P(%)</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap text-right">Q(%)</TableHead>
+                  <TableHead className="px-2 py-2 text-[11px] font-semibold uppercase whitespace-nowrap min-w-28">OEE</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -484,32 +484,32 @@ export default function DailyProductionReportPage() {
                         key={`row-${startIdx + idx}`}
                         className="hover:bg-muted/50 transition-colors"
                       >
-                        <TableCell className="text-xs font-medium">{startIdx + idx + 1}</TableCell>
-                        <TableCell className="text-xs">{startDate.toLocaleDateString('vi-VN')}</TableCell>
-                        <TableCell className="text-xs font-medium">{item.jobId}</TableCell>
-                        <TableCell className="text-xs">{item.productCode}</TableCell>
-                        <TableCell className="text-xs text-right">{item.quantity.toLocaleString()}</TableCell>
-                        <TableCell className="text-xs">{item.process}</TableCell>
-                        <TableCell className="text-xs">{item.equipmentName}</TableCell>
-                        <TableCell className="text-xs text-right">{Math.floor(actualQuantity).toLocaleString()}</TableCell>
-                        <TableCell className="text-xs text-right text-red-600 font-medium">{ngQuantity}</TableCell>
-                        <TableCell className="text-xs">{startTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</TableCell>
-                        <TableCell className="text-xs">{endTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</TableCell>
-                        <TableCell className="text-xs text-right">{machineRunTimeHours.toFixed(2)}h</TableCell>
-                        <TableCell className="text-xs text-right">{availability.toFixed(1)}</TableCell>
-                        <TableCell className="text-xs text-right">{performance.toFixed(1)}</TableCell>
-                        <TableCell className="text-xs text-right">{((ngQuantity / actualQuantity) * 100 || 0).toFixed(1)}</TableCell>
-                        <TableCell className="text-xs">
-                          <div className="flex items-center gap-2">
-                            <div className="w-full bg-gray-200 rounded-full h-2 max-w-16">
+                        <TableCell className="px-2 py-1.5 text-[11px] font-medium text-center">{startIdx + idx + 1}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] whitespace-nowrap">{startDate.toLocaleDateString('vi-VN')}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] font-medium whitespace-nowrap">{item.jobId}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] whitespace-nowrap">{item.productCode}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] text-right">{item.quantity.toLocaleString()}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] whitespace-nowrap truncate max-w-28" title={item.process}>{item.process}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] whitespace-nowrap truncate max-w-28" title={item.equipmentName}>{item.equipmentName}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] text-right font-semibold text-blue-600">{Math.floor(actualQuantity).toLocaleString()}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] text-right text-red-600 font-semibold">{ngQuantity}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] text-center">{startTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] text-center">{endTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] text-right">{machineRunTimeHours.toFixed(2)}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] text-right">{availability.toFixed(1)}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] text-right">{performance.toFixed(1)}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px] text-right">{((ngQuantity / actualQuantity) * 100 || 0).toFixed(1)}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-[11px]">
+                          <div className="flex items-center gap-1.5">
+                            <div className="w-full bg-gray-200 rounded-full h-1.5 max-w-14">
                               <div 
-                                className={`h-2 rounded-full transition-all ${
+                                className={`h-1.5 rounded-full transition-all ${
                                   oee >= 75 ? 'bg-green-500' : oee >= 50 ? 'bg-yellow-500' : 'bg-red-500'
                                 }`}
                                 style={{ width: `${Math.min(oee, 100)}%` }}
                               />
                             </div>
-                            <span className="text-xs font-medium w-12">{oee.toFixed(1)}</span>
+                            <span className="text-[11px] font-bold w-8 text-right block">{oee.toFixed(1)}</span>
                           </div>
                         </TableCell>
                       </TableRow>
