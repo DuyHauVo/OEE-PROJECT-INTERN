@@ -309,7 +309,7 @@ export default function ProductionAreasPage() {
                       (crumb.id === null
                         ? selectedNode === null
                         : selectedNode === crumb.id) &&
-                        'font-medium text-violet-700',
+                        'font-medium text-primary',
                     )}
                   >
                     {crumb.label}
@@ -337,7 +337,7 @@ export default function ProductionAreasPage() {
               </Button>
               <Button
                 size="sm"
-                className="h-9 bg-violet-600 hover:bg-violet-700"
+                className="h-9 bg-primary hover:bg-primary/90 text-primary-foreground"
                 onClick={() => {
                   setQuickCreateFromLevelId(null)
                   setEditingArea(null)
