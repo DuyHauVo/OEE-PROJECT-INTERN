@@ -88,6 +88,10 @@ export default function ProductionUpdatePage() {
     ngQuantity: number
     ngEntries: Array<{ id: string; time: string; quantity: number; reason: string }>
     stoppageEntries: Array<{ id: string; time: string; interval: string; reason: string }>
+    logStatus: "IN_PROGRESS" | "PAUSED" | "COMPLETED"
+    runTime: number
+    idleTime: number
+    stopTime: number
   } | null>(null)
   const [taskDetailModalOpen, setTaskDetailModalOpen] = useState(false)
 
@@ -150,7 +154,7 @@ export default function ProductionUpdatePage() {
       setInitialDialogData(
         log
           ? {
-              cumulativeQuantity: Number(log.goodQuantity || 0),
+              cumulativeQuantity: Number(log.cumulativeQuantity || log.goodQuantity || 0),
               ngQuantity: Number(log.ngQuantity || 0),
               ngEntries: (log.ngRecords || []).map((item, idx) => ({
                 id: `ng-prefill-${idx}`,
@@ -168,6 +172,9 @@ export default function ProductionUpdatePage() {
                 reason: item.reason || "",
               })),
               logStatus: log.status,
+              runTime: Number(log.actualRunTimeSec || 0),
+              idleTime: Number(log.totalIdleTimeSec || 0),
+              stopTime: Number(log.totalStopTimeSec || 0),
             }
           : {
               cumulativeQuantity: 0,
@@ -175,6 +182,9 @@ export default function ProductionUpdatePage() {
               ngEntries: [],
               stoppageEntries: [],
               logStatus: "IN_PROGRESS",
+              runTime: 0,
+              idleTime: 0,
+              stopTime: 0,
             },
       )
       setDetailDialogOpen(true)
@@ -386,7 +396,7 @@ export default function ProductionUpdatePage() {
           await updateLogMutation.mutateAsync({
             id: selectedLogId,
             dto: {
-              goodQuantity: payload.cumulativeQuantity,
+              goodQuantity: Math.max(0, payload.cumulativeQuantity - payload.ngQuantity),
               ngQuantity: payload.ngQuantity,
               ngRecords: payload.ngEntries.map((item) => ({
                 reason: item.reason,
@@ -415,7 +425,7 @@ export default function ProductionUpdatePage() {
           await completeLogMutation.mutateAsync({
             id: selectedLogId,
             dto: {
-              goodQuantity: payload.cumulativeQuantity,
+              goodQuantity: Math.max(0, payload.cumulativeQuantity - payload.ngQuantity),
               ngQuantity: payload.ngQuantity,
               ngRecords: payload.ngEntries.map((item) => ({
                 reason: item.reason,

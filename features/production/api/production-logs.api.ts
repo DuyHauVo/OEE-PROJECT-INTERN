@@ -38,6 +38,8 @@ export interface ProductionLog {
   cycleTimeSec: number
   actualRunTimeSec?: number
   totalStopTimeSec?: number
+  totalIdleTimeSec?: number
+  cumulativeQuantity?: number
   availabilityPct?: number
   performancePct?: number
   qualityPct?: number
@@ -94,6 +96,8 @@ const normalizeLog = (item: any): ProductionLog => ({
   cycleTimeSec: Number(item.cycleTimeSec || 0),
   actualRunTimeSec: Number(item.actualRunTimeSec || 0),
   totalStopTimeSec: Number(item.totalStopTimeSec || 0),
+  totalIdleTimeSec: Number(item.totalIdleTimeSec || 0),
+  cumulativeQuantity: Number(item.cumulativeQuantity || 0),
   availabilityPct: Number(item.availabilityPct || 0),
   performancePct: Number(item.performancePct || 0),
   qualityPct: Number(item.qualityPct || 0),
