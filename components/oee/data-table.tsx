@@ -512,10 +512,10 @@ export function StatusBadge({ status }: { status: "active" | "inactive" }) {
         "font-normal",
         status === "active"
           ? "text-status-running border-status-running/30 bg-status-running/10"
-          : "text-muted-foreground border-muted bg-muted/50"
+          : "text-destructive border-destructive/30 bg-destructive/10"
       )}
     >
-      {status === "active" ? "Hoạt động" : "Ngừng"}
+      {status === "active" ? "Hoạt động" : "Ngừng hoạt động"}
     </Badge>
   )
 }

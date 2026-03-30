@@ -10,8 +10,6 @@ import { EquipmentDetailModal } from "@/features/asset/components/EquipmentDetai
 import { MasterDataLayout } from "@/components/oee/master-data-layout"
 import { DataTable, type Column } from "@/components/oee/data-table"
 import { Badge } from "@/components/ui/badge"
-import { toDateString } from "@/lib/date-utils"
-
 const columns: Column<Equipment>[] = [
   {
     key: "code",
@@ -45,7 +43,7 @@ const columns: Column<Equipment>[] = [
         className={
           item.status === "active"
             ? "text-status-running border-status-running/30 bg-status-running/10"
-            : "text-muted-foreground border-muted bg-muted/50"
+            : "text-destructive border-destructive/30 bg-destructive/10"
         }
       >
         {item.status === "active" ? "Hoạt động" : "Ngừng hoạt động"}
@@ -93,13 +91,13 @@ export default function EquipmentPage() {
   }
 
   const handleSubmit = (data: Record<string, unknown>) => {
-    const payload: any = {
+    const statusRaw = String(data.status || "active").toLowerCase()
+    const payload: Record<string, unknown> = {
       code: data.code,
       name: data.name,
       groupNodeId: data.areaId,
       description: data.description || "",
-      status: String(data.status).toUpperCase(),
-      purchaseDate: data.purchaseDate || toDateString(new Date()),
+      status: statusRaw === "inactive" ? "INACTIVE" : "ACTIVE",
     }
 
     if (editingItem) {

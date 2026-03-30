@@ -32,8 +32,9 @@ import { cn } from "@/lib/utils"
 import type { ProductionAssignment } from "@/lib/types"
 import { useAssets } from "@/features/asset/hooks/useAssets"
 import { useStoppageReasons } from "@/features/stoppage-reasons/hooks/useStoppageReasons"
+import { filterStoppageReasonsForAsset } from "@/features/stoppage-reasons/utils/stoppage-reason-filters"
 import { useNgReasons } from "@/features/ng-reasons/hooks/useNgReasons"
-import { useWorkShifts } from "@/features/work-shifts/hooks/useWorkShifts"
+import { filterNgReasonsForProduct } from "@/features/ng-reasons/utils/ng-reason-filters"
 import { RotateCcw, Play, Eye, CheckCircle, List, Grid3x3, X, AlertTriangle, PartyPopper, Pencil, Pause, AlertCircle, Square, ArrowLeft, Save, Plus } from "lucide-react"
 
 type Task = ProductionAssignment
@@ -53,7 +54,6 @@ export default function TaskSelectionPage() {
   const { data: equipment = [] } = useAssets()
   const { data: stoppageReasons = [] } = useStoppageReasons()
   const { data: ngReasons = [] } = useNgReasons()
-  const { data: workShifts = [] } = useWorkShifts()
   const [tasks, setTasks] = useState(contextTasks)
   const [equipmentFilter, setEquipmentFilter] = useState("all")
   const [processFilter, setProcessFilter] = useState("all")
@@ -210,6 +210,16 @@ export default function TaskSelectionPage() {
   const processes = Array.from(new Set(tasks.map(a => a.process)))
 
   // Filter tasks
+  const stoppageReasonsForTask = useMemo(
+    () => filterStoppageReasonsForAsset(stoppageReasons, selectedTask?.equipmentId),
+    [stoppageReasons, selectedTask?.equipmentId],
+  )
+
+  const ngReasonsForTask = useMemo(
+    () => filterNgReasonsForProduct(ngReasons, selectedTask?.productId),
+    [ngReasons, selectedTask?.productId],
+  )
+
   const filteredTasks = useMemo(() => {
     return tasks.filter(task => {
       if (equipmentFilter !== "all" && task.equipmentId !== equipmentFilter) return false
@@ -898,8 +908,8 @@ export default function TaskSelectionPage() {
           setUpdateDialogOpen(open)
         }}
         selectedTask={selectedTask || null}
-        ngReasons={ngReasons}
-        stoppageReasons={stoppageReasons}
+        ngReasons={ngReasonsForTask}
+        stoppageReasons={stoppageReasonsForTask}
         onSave={(payload) => {
           if (!selectedTask) return
           const updateRecord = {
@@ -1145,7 +1155,7 @@ export default function TaskSelectionPage() {
                         <SelectValue placeholder="Chọn nguyên nhân" />
                       </SelectTrigger>
                       <SelectContent>
-                        {ngReasons.map(r => (
+                        {ngReasonsForTask.map(r => (
                           <SelectItem key={r.id} value={r.name}>[{r.code}] {r.name}</SelectItem>
                         ))}
                       </SelectContent>
@@ -1211,7 +1221,7 @@ export default function TaskSelectionPage() {
                         <SelectValue placeholder="Chọn nguyên nhân" />
                       </SelectTrigger>
                       <SelectContent>
-                        {stoppageReasons.map(r => (
+                        {stoppageReasonsForTask.map(r => (
                           <SelectItem key={r.id} value={r.name}>[{r.code}] {r.name}</SelectItem>
                         ))}
                       </SelectContent>

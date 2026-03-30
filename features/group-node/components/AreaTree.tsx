@@ -1,7 +1,7 @@
 'use client'
 
-import React, { useState, useRef, useEffect } from 'react'
-import { ChevronDown, LayoutGrid, Pencil, Check, X } from 'lucide-react'
+import React, { useState } from 'react'
+import { ChevronDown, Pencil, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 
@@ -30,21 +30,21 @@ interface AreaTreeProps {
   levels: Level[]
   selectedNode: string | null
   setSelectedNode: (id: string | null) => void
-  onRename?: (id: string, newName: string) => void
+  /** Opens the same edit dialog as the table row edit action */
+  onEdit?: (area: AreaNode) => void
+  /** Leaf nodes only — same rule as delete in the table */
+  onDelete?: (area: AreaNode) => void
 }
 
-export function AreaTree({ areas, levels, selectedNode, setSelectedNode, onRename }: AreaTreeProps) {
+export function AreaTree({
+  areas,
+  levels,
+  selectedNode,
+  setSelectedNode,
+  onEdit,
+  onDelete,
+}: AreaTreeProps) {
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set())
-  const [editingNodeId, setEditingNodeId] = useState<string | null>(null)
-  const [editingValue, setEditingValue] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    if (editingNodeId && inputRef.current) {
-      inputRef.current.focus()
-      inputRef.current.select()
-    }
-  }, [editingNodeId])
 
   const buildTree = (items: AreaNode[], parentId: string | null = null): AreaNode[] => {
     return items
@@ -69,26 +69,18 @@ export function AreaTree({ areas, levels, selectedNode, setSelectedNode, onRenam
     })
   }
 
-  const startEditing = (node: AreaNode, e: React.MouseEvent) => {
+  const handleEditClick = (node: AreaNode, e: React.MouseEvent) => {
     e.stopPropagation()
-    setEditingNodeId(node.id)
-    setEditingValue(node.name)
     setSelectedNode(node.id)
+    const full = areas.find((a) => a.id === node.id)
+    if (full && onEdit) onEdit(full)
   }
 
-  const commitRename = () => {
-    if (!editingNodeId) return
-    const trimmed = editingValue.trim()
-    const original = areas.find(a => a.id === editingNodeId)?.name || ''
-    if (trimmed && trimmed !== original && onRename) {
-      onRename(editingNodeId, trimmed)
-    }
-    setEditingNodeId(null)
-  }
-
-  const cancelRename = () => {
-    setEditingNodeId(null)
-    setEditingValue('')
+  const handleDeleteClick = (node: AreaNode, e: React.MouseEvent) => {
+    e.stopPropagation()
+    setSelectedNode(node.id)
+    const full = areas.find((a) => a.id === node.id)
+    if (full && onDelete) onDelete(full)
   }
 
   const getLevel = (levelId: string) => levels.find(l => l.id === levelId)
@@ -98,7 +90,6 @@ export function AreaTree({ areas, levels, selectedNode, setSelectedNode, onRenam
     const hasChildren = node.children && node.children.length > 0
     const isExpanded = expandedNodes.has(node.id)
     const isSelected = selectedNode === node.id
-    const isEditing = editingNodeId === node.id
     const level = getLevel(node.levelId)
     const childCount = countDescendants(areas, node.id) || (node.children?.length || 0)
 
@@ -112,7 +103,7 @@ export function AreaTree({ areas, levels, selectedNode, setSelectedNode, onRenam
               : "hover:bg-muted text-foreground"
           )}
           style={{ paddingLeft: `${depth * 16 + 8}px` }}
-          onClick={() => !isEditing && setSelectedNode(node.id)}
+          onClick={() => setSelectedNode(node.id)}
         >
           {/* Expand toggle */}
           <span
@@ -133,54 +124,35 @@ export function AreaTree({ areas, levels, selectedNode, setSelectedNode, onRenam
             {level?.icon}
           </span>
 
-          {/* Inline edit or label */}
-          {isEditing ? (
-            <div className="flex flex-1 items-center gap-1 min-w-0" onClick={e => e.stopPropagation()}>
-              <input
-                ref={inputRef}
-                value={editingValue}
-                onChange={e => setEditingValue(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') commitRename()
-                  if (e.key === 'Escape') cancelRename()
-                }}
-                onBlur={commitRename}
-                className={cn(
-                  "flex-1 min-w-0 h-6 text-sm px-1.5 rounded border outline-none",
-                  "bg-white text-foreground border-violet-400 ring-1 ring-violet-300"
-                )}
-              />
-              <button
-                className="shrink-0 p-0.5 rounded text-green-600 hover:bg-green-100 transition-colors"
-                onMouseDown={e => { e.preventDefault(); commitRename() }}
-              >
-                <Check className="h-3.5 w-3.5" />
-              </button>
-              <button
-                className="shrink-0 p-0.5 rounded text-red-500 hover:bg-red-100 transition-colors"
-                onMouseDown={e => { e.preventDefault(); cancelRename() }}
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ) : (
-            <>
-              <span className="flex-1 truncate text-sm">{node.name}</span>
-              {childCount > 0 && (
-                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-muted text-muted-foreground font-normal shrink-0">
-                  {childCount}
-                </Badge>
-              )}
-              {onRename && (
+          <span className="flex-1 truncate text-sm">{node.name}</span>
+          {childCount > 0 && (
+            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-muted text-muted-foreground font-normal shrink-0">
+              {childCount}
+            </Badge>
+          )}
+          {(onEdit || onDelete) && (
+            <div className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+              {onEdit && (
                 <button
-                  className="shrink-0 p-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-violet-600 hover:bg-violet-100"
-                  title="Đổi tên"
-                  onClick={(e) => startEditing(node, e)}
+                  type="button"
+                  className="shrink-0 p-0.5 rounded text-muted-foreground hover:text-violet-600 hover:bg-violet-100"
+                  title="Chỉnh sửa"
+                  onClick={(e) => handleEditClick(node, e)}
                 >
                   <Pencil className="h-3 w-3" />
                 </button>
               )}
-            </>
+              {onDelete && !hasChildren && (
+                <button
+                  type="button"
+                  className="shrink-0 p-0.5 rounded text-muted-foreground hover:text-red-600 hover:bg-red-50"
+                  title="Xóa khu vực"
+                  onClick={(e) => handleDeleteClick(node, e)}
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              )}
+            </div>
           )}
         </div>
         {isExpanded && node.children?.map(child => renderTreeNode(child, depth + 1))}

@@ -175,30 +175,30 @@ export const gateways = [
 ]
 
 export const products: Product[] = [
-  { id: '1', code: 'SP001', name: 'Bánh răng côn M4', unit: 'Cái', description: 'Bánh răng côn module 4', status: 'active' },
-  { id: '2', code: 'SP002', name: 'Trục truyền động', unit: 'Cái', description: 'Trục thép không gỉ', status: 'active' },
-  { id: '3', code: 'SP003', name: 'Vỏ hộp số', unit: 'Cái', description: 'Nhôm đúc áp lực', status: 'active' },
-  { id: '4', code: 'SP004', name: 'Khớp nối mềm', unit: 'Cái', description: 'Polyurethane đàn hồi', status: 'active' },
-  { id: '5', code: 'SP005', name: 'Bạc lót đồng', unit: 'Cái', description: 'Đồng thau C3604', status: 'active' },
-  { id: '6', code: 'SP006', name: 'Cam phân phối', unit: 'Cái', description: 'Thép hợp kim 20CrMo', status: 'active' },
+  { id: '1', code: 'SP001', name: 'Bánh răng côn M4', unit: 'Cái', description: 'Bánh răng côn module 4', status: 'ACTIVE' },
+  { id: '2', code: 'SP002', name: 'Trục truyền động', unit: 'Cái', description: 'Trục thép không gỉ', status: 'ACTIVE' },
+  { id: '3', code: 'SP003', name: 'Vỏ hộp số', unit: 'Cái', description: 'Nhôm đúc áp lực', status: 'ACTIVE' },
+  { id: '4', code: 'SP004', name: 'Khớp nối mềm', unit: 'Cái', description: 'Polyurethane đàn hồi', status: 'ACTIVE' },
+  { id: '5', code: 'SP005', name: 'Bạc lót đồng', unit: 'Cái', description: 'Đồng thau C3604', status: 'ACTIVE' },
+  { id: '6', code: 'SP006', name: 'Cam phân phối', unit: 'Cái', description: 'Thép hợp kim 20CrMo', status: 'ACTIVE' },
 ]
 
 export const stoppageReasons: StoppageReason[] = [
-  { id: '1', code: 'NN001', name: 'Hỏng hóc thiết bị', type: 'stop', equipmentApplied: 'Tất cả', description: 'Máy hỏng không lên kế hoạch', status: 'active' },
-  { id: '2', code: 'NN002', name: 'Thiếu NVL', type: 'stop', equipmentApplied: 'Tất cả', description: 'Không đủ nguyên vật liệu', status: 'active' },
-  { id: '3', code: 'NN003', name: 'Nghỉ giữa giờ', type: 'stop', equipmentApplied: 'Tất cả', description: 'Nghỉ trưa, nghỉ giải lao', status: 'active' },
-  { id: '4', code: 'NN004', name: 'Bảo trì định kỳ', type: 'stop', equipmentApplied: 'VF4-Phay 01, VF4-Phay 02', description: 'PM theo lịch', status: 'active' },
-  { id: '5', code: 'NN005', name: 'Chờ lệnh SX', type: 'stop', equipmentApplied: 'Tất cả', description: 'Chờ lệnh sản xuất tiếp theo', status: 'active' },
-  { id: '6', code: 'NN006', name: 'Sự cố điện', type: 'error', equipmentApplied: 'Tất cả', description: 'Mất điện hoặc sự cố điện', status: 'active' },
+  { id: '1', code: 'NN001', name: 'Hỏng hóc thiết bị', type: 'stop', assetApplyScope: 'ALL', assetIds: [], description: 'Máy hỏng không lên kế hoạch', status: 'active' },
+  { id: '2', code: 'NN002', name: 'Thiếu NVL', type: 'stop', assetApplyScope: 'ALL', assetIds: [], description: 'Không đủ nguyên vật liệu', status: 'active' },
+  { id: '3', code: 'NN003', name: 'Nghỉ giữa giờ', type: 'stop', assetApplyScope: 'ALL', assetIds: [], description: 'Nghỉ trưa, nghỉ giải lao', status: 'active' },
+  { id: '4', code: 'NN004', name: 'Bảo trì định kỳ', type: 'stop', assetApplyScope: 'SPECIFIC', assetIds: ['1', '2'], description: 'PM theo lịch', status: 'active' },
+  { id: '5', code: 'NN005', name: 'Chờ lệnh SX', type: 'stop', assetApplyScope: 'ALL', assetIds: [], description: 'Chờ lệnh sản xuất tiếp theo', status: 'active' },
+  { id: '6', code: 'NN006', name: 'Sự cố điện', type: 'error', assetApplyScope: 'ALL', assetIds: [], description: 'Mất điện hoặc sự cố điện', status: 'active' },
 ]
 
 export const ngReasons: NGReason[] = [
-  { id: '1', code: 'NG001', name: 'Sai kích thước', productApplied: 'Tất cả', description: 'Kích thước ngoài dung sai', status: 'active' },
-  { id: '2', code: 'NG002', name: 'Bề mặt xấu', productApplied: 'Bánh răng côn M4', description: 'Độ nhám bề mặt không đạt', status: 'active' },
-  { id: '3', code: 'NG003', name: 'Vỡ', productApplied: 'Khớp nối mềm', description: 'Vỡ do quá tải', status: 'active' },
-  { id: '4', code: 'NG004', name: 'Biến dạng', productApplied: 'Trục truyền động', description: 'Cong vênh do nhiệt', status: 'active' },
-  { id: '5', code: 'NG005', name: 'Nứt', productApplied: 'Vỏ hộp số', description: 'Nứt do đúc', status: 'active' },
-  { id: '6', code: 'NG006', name: 'Khác', productApplied: 'Tất cả', description: 'Các lỗi khác chưa phân loại', status: 'active' },
+  { id: '1', code: 'NG001', name: 'Sai kích thước', productApplyScope: 'ALL', productIds: [], description: 'Kích thước ngoài dung sai', status: 'active' },
+  { id: '2', code: 'NG002', name: 'Bề mặt xấu', productApplyScope: 'SPECIFIC', productIds: ['1'], description: 'Độ nhám bề mặt không đạt', status: 'active' },
+  { id: '3', code: 'NG003', name: 'Vỡ', productApplyScope: 'SPECIFIC', productIds: ['4'], description: 'Vỡ do quá tải', status: 'active' },
+  { id: '4', code: 'NG004', name: 'Biến dạng', productApplyScope: 'SPECIFIC', productIds: ['2'], description: 'Cong vênh do nhiệt', status: 'active' },
+  { id: '5', code: 'NG005', name: 'Nứt', productApplyScope: 'SPECIFIC', productIds: ['3'], description: 'Nứt do đúc', status: 'active' },
+  { id: '6', code: 'NG006', name: 'Khác', productApplyScope: 'ALL', productIds: [], description: 'Các lỗi khác chưa phân loại', status: 'active' },
 ]
 
 export const workShifts: WorkShift[] = [
@@ -209,8 +209,28 @@ export const workShifts: WorkShift[] = [
 ]
 
 export const workSchedules: WorkSchedule[] = [
-  { id: '1', code: 'LCH001', name: 'Lịch tuần chuẩn', shifts: ['Ca sáng', 'Ca chiều'], status: 'active' },
-  { id: '2', code: 'LCH002', name: 'Lịch 3 ca', shifts: ['Ca sáng', 'Ca chiều', 'Ca đêm'], status: 'active' },
+  {
+    id: '1',
+    code: 'LCH001',
+    name: 'Lịch tuần chuẩn',
+    shiftIds: ['1', '2'],
+    workDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+    effectiveFrom: '2026-01-01',
+    effectiveTo: '2026-12-31',
+    description: '',
+    status: 'ACTIVE',
+  },
+  {
+    id: '2',
+    code: 'LCH002',
+    name: 'Lịch 3 ca',
+    shiftIds: ['1', '2', '3'],
+    workDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+    effectiveFrom: '2026-01-01',
+    effectiveTo: '2026-12-31',
+    description: '',
+    status: 'ACTIVE',
+  },
 ]
 
 export const productionAssignments: ProductionAssignment[] = [

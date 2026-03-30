@@ -69,21 +69,29 @@ export interface Product {
   status: 'ACTIVE' | 'INACTIVE'
 }
 
+export type StoppageReasonAssetApplyScope = 'ALL' | 'SPECIFIC'
+
 export interface StoppageReason {
   id: string
   code: string
   name: string
   type: 'stop' | 'error'
-  equipmentApplied: string
+  /** ALL = all assets; SPECIFIC = only listed assetIds */
+  assetApplyScope: StoppageReasonAssetApplyScope
+  assetIds: string[]
   description: string
   status: 'active' | 'inactive'
 }
+
+export type NgReasonProductApplyScope = 'ALL' | 'SPECIFIC'
 
 export interface NGReason {
   id: string
   code: string
   name: string
-  productApplied: string
+  /** ALL = all products; SPECIFIC = only listed productIds */
+  productApplyScope: NgReasonProductApplyScope
+  productIds: string[]
   description: string
   status: 'active' | 'inactive'
 }
@@ -104,12 +112,28 @@ export interface WorkShift {
   status: 'active' | 'inactive'
 }
 
+export const WORK_DAY_OF_WEEK_VALUES = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+] as const
+
+export type WorkDayOfWeek = (typeof WORK_DAY_OF_WEEK_VALUES)[number]
+
 export interface WorkSchedule {
   id: string
   code: string
   name: string
-  shifts: string[]
-  status: 'active' | 'inactive'
+  shiftIds: string[]
+  workDays: WorkDayOfWeek[]
+  effectiveFrom: string
+  effectiveTo: string
+  description?: string
+  status: 'ACTIVE' | 'INACTIVE'
 }
 
 // Production Types

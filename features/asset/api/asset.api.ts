@@ -7,7 +7,6 @@ export interface Asset {
   name: string
   description?: string
   status: 'ACTIVE' | 'INACTIVE'
-  purchaseDate: string
   groupNodeId?: string
   groupNode?: GroupNode | null
   assetType?: string
@@ -21,7 +20,6 @@ export interface Asset {
 export interface CreateAssetDto {
   code: string
   name: string
-  purchaseDate: string
   groupNodeId?: string
   description?: string
   status?: 'ACTIVE' | 'INACTIVE'

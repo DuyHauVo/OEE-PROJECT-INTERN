@@ -1,18 +1,38 @@
 "use client"
 
-import { useState, useMemo, useEffect } from "react"
+import { useMemo, useState } from "react"
 import { MasterDataLayout } from "@/components/oee/master-data-layout"
 import { DataTable, StatusBadge, type Column } from "@/components/oee/data-table"
 import { FormDialog, type FormField } from "@/components/oee/form-dialog"
 import { DeleteDialog } from "@/components/oee/delete-dialog"
-import { useStoppageReasons } from "@/features/stoppage-reasons/hooks/useStoppageReasons"
-import { useEquipmentCatalog } from "@/features/products/hooks/useProductsCatalog"
+import {
+  useCreateStoppageReasonMutation,
+  useDeleteStoppageReasonMutation,
+  useStoppageReasonsQuery,
+  useUpdateStoppageReasonMutation,
+} from "@/features/stoppage-reasons/hooks/useStoppageReasons"
+import { useAssets } from "@/features/asset/hooks/useAssets"
 import type { StoppageReason } from "@/lib/types"
 import { AlertTriangle } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
-const columns: Column<StoppageReason>[] = [
+function formatEquipmentCell(
+  item: StoppageReason,
+  assetMap: Map<string, string>,
+): string {
+  if (item.assetApplyScope === "ALL") return "Tất cả máy"
+  const names = item.assetIds
+    .map((id) => assetMap.get(id) || id)
+    .filter(Boolean)
+  if (names.length === 0) return "—"
+  if (names.length <= 2) return names.join(", ")
+  return `${names.slice(0, 2).join(", ")} +${names.length - 2}`
+}
+
+const columns = (
+  assetMap: Map<string, string>,
+): Column<StoppageReason>[] => [
   {
     key: "code",
     header: "MÃ NGUYÊN NHÂN",
@@ -32,16 +52,19 @@ const columns: Column<StoppageReason>[] = [
           "font-normal",
           item.type === "stop"
             ? "text-yellow-700 border-yellow-300 bg-yellow-50"
-            : "text-red-700 border-red-300 bg-red-50"
+            : "text-red-700 border-red-300 bg-red-50",
         )}
       >
-        {item.type === "stop" ? "Dừng máy" : "Lỗi"}
+        {item.type === "stop" ? "Chờ" : "Lỗi"}
       </Badge>
     ),
   },
   {
-    key: "equipmentApplied",
+    key: "equipment",
     header: "THIẾT BỊ",
+    render: (item) => (
+      <span className="text-sm text-slate-700">{formatEquipmentCell(item, assetMap)}</span>
+    ),
   },
   {
     key: "description",
@@ -55,13 +78,17 @@ const columns: Column<StoppageReason>[] = [
 ]
 
 export default function StoppageReasonsPage() {
-  const { data: reasonsData } = useStoppageReasons()
-  const { data: equipmentData = [] } = useEquipmentCatalog()
-  const [reasons, setReasons] = useState<StoppageReason[]>([])
+  const { data: reasons = [] } = useStoppageReasonsQuery()
+  const { data: assets = [] } = useAssets()
+  const createMutation = useCreateStoppageReasonMutation()
+  const updateMutation = useUpdateStoppageReasonMutation()
+  const deleteMutation = useDeleteStoppageReasonMutation()
 
-  useEffect(() => {
-    if (reasonsData) setReasons(reasonsData)
-  }, [reasonsData])
+  const assetMap = useMemo(() => {
+    const m = new Map<string, string>()
+    assets.forEach((a) => m.set(a.id, `${a.code} — ${a.name}`))
+    return m
+  }, [assets])
 
   const formFields: FormField[] = useMemo(
     () => [
@@ -69,14 +96,14 @@ export default function StoppageReasonsPage() {
         key: "code",
         label: "Mã nguyên nhân",
         type: "text",
-        placeholder: "VD: NN001",
+        placeholder: "VD: SR001",
         required: true,
       },
       {
         key: "name",
         label: "Tên nguyên nhân",
         type: "text",
-        placeholder: "Nhập tên nguyên nhân ngừng máy",
+        placeholder: "Nhập tên nguyên nhân dừng máy",
         required: true,
       },
       {
@@ -85,22 +112,32 @@ export default function StoppageReasonsPage() {
         type: "select",
         required: true,
         options: [
-          { value: "stop", label: "Dừng máy" },
+          { value: "stop", label: "Chờ" },
           { value: "error", label: "Lỗi" },
         ],
       },
       {
-        key: "equipmentApplied",
-        label: "Thiết bị áp dụng",
+        key: "assetApplyScope",
+        label: "Phạm vi thiết bị",
         type: "select",
         required: true,
-        options: equipmentData.map((e) => ({ value: e.name, label: e.name })),
+        options: [
+          { value: "ALL", label: "Tất cả thiết bị" },
+          { value: "SPECIFIC", label: "Thiết bị cụ thể" },
+        ],
+      },
+      {
+        key: "assetIds",
+        label: "Thiết bị áp dụng",
+        type: "multiselect",
+        required: false,
+        options: assets.map((e) => ({ value: e.id, label: `${e.code} — ${e.name}` })),
       },
       {
         key: "description",
         label: "Mô tả",
         type: "textarea",
-        placeholder: "Nhập mô tả chi tiết",
+        placeholder: "Nhập mô tả (nếu có)",
       },
       {
         key: "status",
@@ -113,7 +150,7 @@ export default function StoppageReasonsPage() {
         ],
       },
     ],
-    [equipmentData]
+    [assets],
   )
 
   const [formOpen, setFormOpen] = useState(false)
@@ -136,50 +173,72 @@ export default function StoppageReasonsPage() {
     setDeleteOpen(true)
   }
 
-  const handleSubmit = (data: Record<string, unknown>) => {
+  const buildDto = (data: Record<string, unknown>) => {
+    const scope = data.assetApplyScope as "ALL" | "SPECIFIC"
+    const rawIds = data.assetIds
+    const assetIds =
+      scope === "ALL"
+        ? []
+        : Array.isArray(rawIds)
+          ? (rawIds as string[]).filter(Boolean)
+          : []
+    return {
+      code: String(data.code ?? "").trim(),
+      name: String(data.name ?? "").trim(),
+      type: (data.type === "error" ? "ERROR" : "STOP") as "STOP" | "ERROR",
+      assetApplyScope: scope,
+      assetIds,
+      description: String(data.description ?? "").trim(),
+      status: (data.status === "inactive" ? "INACTIVE" : "ACTIVE") as
+        | "ACTIVE"
+        | "INACTIVE",
+    }
+  }
+
+  const handleSubmit = async (data: Record<string, unknown>) => {
+    const dto = buildDto(data)
     if (editingItem) {
-      setReasons((prev) =>
-        prev.map((item) =>
-          item.id === editingItem.id ? ({ ...item, ...data } as StoppageReason) : item
-        )
-      )
+      await updateMutation.mutateAsync({ id: editingItem.id, dto })
     } else {
-      const newItem: StoppageReason = {
-        id: `sr-${Date.now()}`,
-        code: String(data.code),
-        name: String(data.name),
-        type: data.type as "stop" | "error",
-        equipmentApplied: String(data.equipmentApplied),
-        description: String(data.description || ""),
-        status: data.status as "active" | "inactive",
-      }
-      setReasons((prev) => [...prev, newItem])
+      await createMutation.mutateAsync(dto)
     }
   }
 
   const handleConfirmDelete = async () => {
     if (deletingItem) {
-      setReasons((prev) => prev.filter((item) => item.id !== deletingItem.id))
+      await deleteMutation.mutateAsync(deletingItem.id)
     }
+  }
+
+  const crossFieldValidate = (formData: Record<string, unknown>) => {
+    const errs: Record<string, string> = {}
+    if (formData.assetApplyScope === "SPECIFIC") {
+      const ids = formData.assetIds
+      if (!Array.isArray(ids) || ids.length === 0) {
+        errs.assetIds =
+          "Khi chọn phạm vi thiết bị cụ thể, vui lòng chọn ít nhất một thiết bị."
+      }
+    }
+    return errs
   }
 
   return (
     <>
       <MasterDataLayout
-        title="Nguyên nhân ngừng máy"
-        description="Quản lý danh mục dữ liệu cơ bản cho module nguyên nhân ngừng máy trong hệ thống MES"
+        title="Nguyên nhân dừng máy"
+        description="Danh mục nguyên nhân dừng máy phục vụ MES / OEE"
         icon={AlertTriangle}
         iconColor="bg-status-stopped/15 text-status-stopped"
         totalRecords={reasons.length}
       >
         <DataTable
-          columns={columns}
+          columns={columns(assetMap)}
           data={reasons}
-          searchPlaceholder="Tìm kiếm theo tên hoặc mã nguyên nhân..."
+          searchPlaceholder="Tìm theo tên hoặc mã..."
           onAdd={handleAdd}
           onEdit={handleEdit}
           onDelete={handleDelete}
-          exportFileName="nguyen_nhan_dung_may"
+          exportFileName="stoppage_reasons"
           displayKey="name"
           secondaryKey="code"
         />
@@ -188,12 +247,13 @@ export default function StoppageReasonsPage() {
       <FormDialog<StoppageReason>
         open={formOpen}
         onOpenChange={setFormOpen}
-        title="Nguyên nhân ngừng máy"
-        description="Nhập thông tin nguyên nhân ngừng máy"
+        title="Nguyên nhân dừng máy"
+        description="Nhập thông tin chi tiết nguyên nhân dừng máy"
         fields={formFields}
         initialData={editingItem || undefined}
         onSubmit={handleSubmit}
         isEditing={!!editingItem}
+        crossFieldValidate={crossFieldValidate}
       />
 
       <DeleteDialog

@@ -116,9 +116,6 @@ export default function ProductionAssignmentPage() {
   const [outputPerDay, setOutputPerDay] = useState("")
   const [eligibleMachineIds, setEligibleMachineIds] = useState<string[]>([])
   const [isLoadingEligibleMachines, setIsLoadingEligibleMachines] = useState(false)
-  const [machineConflictMap, setMachineConflictMap] = useState<
-    Record<string, { hasConflict: boolean; from?: string; to?: string }>
-  >({})
   const [isSubmittingDuplicate, setIsSubmittingDuplicate] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false)
@@ -177,51 +174,6 @@ export default function ProductionAssignmentPage() {
     setSelectedMachines((prev) => prev.filter((id) => eligibleMachineIds.includes(id)))
   }, [eligibleMachineIds])
 
-  useEffect(() => {
-    if (!duplicateDialogOpen || duplicateMode !== "multi-machine") return
-    if (!duplicateMultiMachineDateRange.from || !duplicateMultiMachineDateRange.to) {
-      setMachineConflictMap({})
-      return
-    }
-    if (eligibleMachineIds.length === 0) {
-      setMachineConflictMap({})
-      return
-    }
-
-    let isCancelled = false
-    void assignmentsApi
-      .checkConflicts({
-        assetIds: eligibleMachineIds,
-        startDate: duplicateMultiMachineDateRange.from,
-        endDate: duplicateMultiMachineDateRange.to,
-      })
-      .then((results) => {
-        if (isCancelled) return
-        const next: Record<string, { hasConflict: boolean; from?: string; to?: string }> = {}
-        results.forEach((item) => {
-          next[item.assetId] = {
-            hasConflict: item.hasConflict,
-            from: item.conflictStartDate,
-            to: item.conflictEndDate,
-          }
-        })
-        setMachineConflictMap(next)
-      })
-
-    return () => {
-      isCancelled = true
-    }
-  }, [
-    duplicateDialogOpen,
-    duplicateMode,
-    duplicateMultiMachineDateRange.from,
-    duplicateMultiMachineDateRange.to,
-    eligibleMachineIds,
-  ])
-
-  useEffect(() => {
-    setSelectedMachines((prev) => prev.filter((id) => !machineConflictMap[id]?.hasConflict))
-  }, [machineConflictMap])
   useEffect(() => {
     setSelectedTaskIds((prev) => prev.filter((id) => tasks.some((task) => task.id === id)))
   }, [tasks])
@@ -509,7 +461,7 @@ export default function ProductionAssignmentPage() {
               />
             </div>
             <div>
-              <Label className="text-sm font-medium">Thời gian tiêu chuẩn (HH:mm:ss)</Label>
+              <Label className="text-sm font-medium">Thời gian sản xuất dự kiến (HH:mm:ss)</Label>
               <Input
                 type="text"
                 placeholder="HH:mm:ss"
@@ -1178,26 +1130,19 @@ export default function ProductionAssignmentPage() {
                       Chưa có máy nào được khai báo Sản phẩm & Chu kỳ cho sản phẩm này.
                     </p>
                   )}
-                  {eligibleMachines.map((eq) => {
-                    const conflict = machineConflictMap[eq.id]
-                    const isConflict = Boolean(conflict?.hasConflict)
-                    return (
+                  {eligibleMachines.map((eq) => (
                     <label
                       key={eq.id}
                       className={cn(
                         "flex items-center gap-2 px-3 py-2 border rounded-lg text-sm transition-colors",
-                        isConflict
-                          ? "border-destructive/40 bg-destructive/5 cursor-not-allowed"
-                          : selectedMachines.includes(eq.id)
+                        selectedMachines.includes(eq.id)
                           ? "border-primary bg-primary/5 cursor-pointer"
                           : "border-border hover:bg-muted/50 cursor-pointer"
                       )}
                     >
                       <Checkbox
                         checked={selectedMachines.includes(eq.id)}
-                        disabled={isConflict}
                         onCheckedChange={(checked) => {
-                          if (isConflict) return
                           if (checked) {
                             setSelectedMachines((prev) => [...prev, eq.id])
                           } else {
@@ -1205,31 +1150,10 @@ export default function ProductionAssignmentPage() {
                           }
                         }}
                       />
-                      <div className="flex items-center gap-2">
-                        <span>{eq.name}</span>
-                        {isConflict && (
-                          <Badge variant="outline" className="text-destructive border-destructive/40 bg-destructive/10">
-                            Trùng lịch
-                          </Badge>
-                        )}
-                      </div>
+                      <span>{eq.name}</span>
                     </label>
-                    )
-                  })}
+                  ))}
                 </div>
-                {Object.values(machineConflictMap).some((item) => item.hasConflict) && (
-                  <p className="mt-2 text-sm text-destructive">
-                    Có máy đã trùng lịch trong khoảng đã chọn. Vui lòng bỏ chọn hoặc đổi thời gian.
-                    {" "}
-                    {Object.entries(machineConflictMap)
-                      .filter(([, item]) => item.hasConflict)
-                      .map(([assetId, item]) => {
-                        const machineName = equipment.find((e) => e.id === assetId)?.name || assetId
-                        return `${machineName} (${item.from || "-"} -> ${item.to || "-"})`
-                      })
-                      .join("; ")}
-                  </p>
-                )}
               </div>
               <div>
                 <Label className="text-sm font-medium">Khoảng thời gian:</Label>
@@ -1402,21 +1326,6 @@ export default function ProductionAssignmentPage() {
                   })
                   hasSubmittedDuplicate = newAssignments.length > 0
                 } else if (duplicateMode === "multi-day") {
-                  const conflictResults = await assignmentsApi.checkConflicts({
-                    assetIds: [formData.equipmentId],
-                    startDate: duplicateDateRange.from,
-                    endDate: duplicateDateRange.to,
-                  })
-                  const conflict = conflictResults.find((item) => item.hasConflict)
-                  if (conflict) {
-                    toast.error(
-                      `Máy đã trùng lịch từ ${conflict.conflictStartDate || "-"} đến ${
-                        conflict.conflictEndDate || "-"
-                      }`
-                    )
-                    return
-                  }
-
                   const cycleDates = buildCycleDates(
                     duplicateDateRange.from,
                     duplicateDateRange.to,

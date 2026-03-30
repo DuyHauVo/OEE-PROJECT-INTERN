@@ -10,7 +10,9 @@ import {
   useUpdateProductionLogMutation,
 } from '@/features/production/hooks/useProductionLogs'
 import { useStoppageReasons } from '@/features/stoppage-reasons/hooks/useStoppageReasons'
+import { filterStoppageReasonsForAsset } from '@/features/stoppage-reasons/utils/stoppage-reason-filters'
 import { useNgReasons } from '@/features/ng-reasons/hooks/useNgReasons'
+import { filterNgReasonsForProduct } from '@/features/ng-reasons/utils/ng-reason-filters'
 import { useWorkShifts } from '@/features/work-shifts/hooks/useWorkShifts'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -28,6 +30,10 @@ export default function ProductionStartPage() {
   const { data: stoppageReasons = [] } = useStoppageReasons()
   const { data: ngReasons = [] } = useNgReasons()
   const { data: workShifts = [] } = useWorkShifts()
+  const activeWorkShifts = useMemo(
+    () => workShifts.filter((s) => s.status === 'active'),
+    [workShifts],
+  )
 
   const startMutation = useStartProductionMutation()
   const updateMutation = useUpdateProductionLogMutation()
@@ -51,7 +57,16 @@ export default function ProductionStartPage() {
   )
 
   const selectedTask = assignments.find((t) => t.id === selectedAssignmentId)
-  const selectedShift = workShifts.find((s: any) => s.id === selectedShiftId)
+  const selectedShift = activeWorkShifts.find((s: any) => s.id === selectedShiftId)
+  const stoppageReasonsForTask = useMemo(
+    () => filterStoppageReasonsForAsset(stoppageReasons, selectedTask?.equipmentId),
+    [stoppageReasons, selectedTask?.equipmentId],
+  )
+
+  const ngReasonsForTask = useMemo(
+    () => filterNgReasonsForProduct(ngReasons, selectedTask?.productId),
+    [ngReasons, selectedTask?.productId],
+  )
 
   const addStopRecord = () => {
     setStopRecords((prev) => [...prev, { reason: '', category: 'STOP', durationSec: 0, notes: '' }])
@@ -142,7 +157,7 @@ export default function ProductionStartPage() {
             <Select value={selectedShiftId} onValueChange={setSelectedShiftId}>
               <SelectTrigger className="mt-1.5"><SelectValue placeholder="Chọn ca" /></SelectTrigger>
               <SelectContent>
-                {workShifts.map((s: any) => (
+                {activeWorkShifts.map((s: any) => (
                   <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
                 ))}
               </SelectContent>
@@ -192,7 +207,7 @@ export default function ProductionStartPage() {
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <Label>Dừng máy</Label>
+            <Label>Chờ</Label>
             <Button size="sm" variant="outline" onClick={addStopRecord}>Thêm</Button>
           </div>
           {stopRecords.map((row, idx) => (
@@ -205,7 +220,7 @@ export default function ProductionStartPage() {
               >
                 <SelectTrigger><SelectValue placeholder="Lý do dừng" /></SelectTrigger>
                 <SelectContent>
-                  {stoppageReasons.map((r: any) => (
+                  {stoppageReasonsForTask.map((r: any) => (
                     <SelectItem key={r.id} value={r.name || r.code}>{r.name || r.code}</SelectItem>
                   ))}
                 </SelectContent>
@@ -251,7 +266,7 @@ export default function ProductionStartPage() {
               >
                 <SelectTrigger><SelectValue placeholder="Lý do NG" /></SelectTrigger>
                 <SelectContent>
-                  {ngReasons.map((r: any) => (
+                  {ngReasonsForTask.map((r: any) => (
                     <SelectItem key={r.id} value={r.name || r.code}>{r.name || r.code}</SelectItem>
                   ))}
                 </SelectContent>

@@ -1,94 +1,200 @@
 'use client'
 
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect, useRef } from 'react'
+import { Search, Plus, FileDown, ChevronRight } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { DeleteDialog } from '@/components/oee/delete-dialog'
 import {
-  BarChart3,
-  Settings,
-  AlertTriangle,
-  Package,
-  AlertCircle,
-  Clock,
-  Calendar,
-  LayoutGrid,
-  Search,
-  Plus,
-  Trash2,
-  FileDown,
-  FileUp,
-} from 'lucide-react'
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
-import { DeleteDialog } from "@/components/oee/delete-dialog"
-import { useGroupNodes, useCreateGroupNode, useUpdateGroupNode, useDeleteGroupNode } from "@/features/group-node/hooks/useGroupNodes"
-import { AreaTree } from "@/features/group-node/components/AreaTree"
-import { AreaTable } from "@/features/group-node/components/AreaTable"
-import { AreaFormModal } from "@/features/group-node/components/AreaFormModal"
-import * as XLSX from "xlsx"
+  useGroupNodes,
+  useCreateGroupNode,
+  useUpdateGroupNode,
+  useDeleteGroupNode,
+} from '@/features/group-node/hooks/useGroupNodes'
+import {
+  useAreaLevelsQuery,
+  useSeedAreaLevelsMutation,
+} from '@/features/area-levels/hooks/useAreaLevels'
+import type { ProductionAreaLevel } from '@/features/area-levels/api/area-levels.api'
+import { levelVisualForOrder } from '@/features/area-levels/lib/level-visuals'
+import { AreaTree } from '@/features/group-node/components/AreaTree'
+import { AreaTable } from '@/features/group-node/components/AreaTable'
+import { AreaFormModal } from '@/features/group-node/components/AreaFormModal'
+import { AreaLevelSetup } from '@/features/group-node/components/AreaLevelSetup'
+import * as XLSX from 'xlsx'
+import { cn } from '@/lib/utils'
 
-const levels = [
-  { id: "factory", name: "Nhà máy", icon: <LayoutGrid className="h-3 w-3" />, color: "text-blue-600", bgColor: "bg-blue-600", order: 1 },
-  { id: "workshop", name: "Phân xưởng", icon: <LayoutGrid className="h-3 w-3" />, color: "text-indigo-600", bgColor: "bg-indigo-600", order: 2 },
-  { id: "line", name: "Chuyền sản xuất", icon: <LayoutGrid className="h-3 w-3" />, color: "text-violet-600", bgColor: "bg-violet-600", order: 3 },
-  { id: "area", name: "Khu vực máy", icon: <LayoutGrid className="h-3 w-3" />, color: "text-purple-600", bgColor: "bg-purple-600", order: 4 },
-]
+type AreaRow = {
+  id: string
+  code: string
+  name: string
+  description: string
+  levelId: string
+  parentId: string | null
+  status: 'active' | 'inactive'
+}
+
+type LevelUi = {
+  id: string
+  name: string
+  icon: React.ReactNode
+  color: string
+  bgColor: string
+  order: number
+}
+
+function buildLevelUiLevels(levels: ProductionAreaLevel[]): LevelUi[] {
+  return [...levels]
+    .sort((a, b) => a.order - b.order)
+    .map((l) => {
+      const p = levelVisualForOrder(l.order)
+      const Icon = p.Icon
+      return {
+        id: l.id,
+        name: l.name,
+        order: l.order,
+        icon: <Icon className={cn('h-3 w-3', p.iconClass)} />,
+        color: p.iconClass,
+        bgColor: p.dotClass,
+      }
+    })
+}
+
+function buildBreadcrumb(
+  selectedId: string | null,
+  areas: AreaRow[],
+): { id: string | null; label: string }[] {
+  const trail: { id: string | null; label: string }[] = [
+    { id: null, label: 'Tất cả' },
+  ]
+  if (!selectedId) return trail
+  const byId = new Map(areas.map((a) => [a.id, a]))
+  const chain: { id: string; label: string }[] = []
+  let cur: string | null = selectedId
+  const guard = new Set<string>()
+  while (cur && !guard.has(cur)) {
+    guard.add(cur)
+    const n = byId.get(cur)
+    if (!n) break
+    chain.unshift({ id: n.id, label: n.name })
+    cur = n.parentId
+  }
+  return [...trail, ...chain]
+}
 
 export default function ProductionAreasPage() {
-  const { data: rawGroupNodes = [], isLoading } = useGroupNodes()
+  const { data: rawGroupNodes = [] } = useGroupNodes()
+  const { data: apiLevels = [], isSuccess: levelsLoaded } = useAreaLevelsQuery()
+  const seedMut = useSeedAreaLevelsMutation()
   const createGroupNode = useCreateGroupNode()
   const updateGroupNode = useUpdateGroupNode()
   const deleteGroupNode = useDeleteGroupNode()
 
+  const seedOnceRef = useRef(false)
+  useEffect(() => {
+    if (!levelsLoaded || seedOnceRef.current) return
+    if (apiLevels.length === 0) {
+      seedOnceRef.current = true
+      seedMut.mutate()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seed once when empty
+  }, [levelsLoaded, apiLevels.length])
+
   const [selectedNode, setSelectedNode] = useState<string | null>(null)
-  const [searchQuery, setSearchQuery] = useState("")
+  const [searchQuery, setSearchQuery] = useState('')
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [areaDialogOpen, setAreaDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [editingArea, setEditingArea] = useState<any>(null)
-  const [deletingArea, setDeletingArea] = useState<any>(null)
+  const [editingArea, setEditingArea] = useState<AreaRow | null>(null)
+  const [deletingArea, setDeletingArea] = useState<AreaRow | null>(null)
+  const [quickCreateFromLevelId, setQuickCreateFromLevelId] = useState<
+    string | null
+  >(null)
 
-  const getLevelFromId = (parentId: string | null): string => {
-    if (!parentId) return "factory"
-    const parent = rawGroupNodes.find((a: any) => a.id === parentId)
-    if (!parent) return "factory"
-    const parentLevelId = getLevelFromId(parent.parentId)
-    const parentIdx = levels.findIndex(l => l.id === parentLevelId)
-    return levels[parentIdx + 1]?.id || "area"
-  }
-
-  const areas = useMemo(() => {
-    return rawGroupNodes.map((a: any) => ({
-      ...a,
-      levelId: a.levelId || getLevelFromId(a.parentId),
-      status: a.status || "active",
-      description: a.description || ""
+  const areas: AreaRow[] = useMemo(() => {
+    return rawGroupNodes.map((a) => ({
+      id: a.id,
+      code: a.code,
+      name: a.name,
+      parentId: a.parentId ?? null,
+      levelId: a.levelId ?? '',
+      status: a.status === 'inactive' ? 'inactive' : 'active',
+      description: a.description ?? '',
     }))
   }, [rawGroupNodes])
 
+  const levelsById = useMemo(() => {
+    const m = new Map<string, ProductionAreaLevel>()
+    apiLevels.forEach((l) => m.set(l.id, l))
+    return m
+  }, [apiLevels])
+
+  const uiLevels = useMemo(() => buildLevelUiLevels(apiLevels), [apiLevels])
+
   const getChildrenOfSelected = () => {
-    if (!selectedNode) return areas.filter(a => !a.parentId)
-    return areas.filter(a => a.parentId === selectedNode)
+    if (!selectedNode) return areas.filter((a) => !a.parentId)
+    return areas.filter((a) => a.parentId === selectedNode)
   }
 
-  const filteredAreas = getChildrenOfSelected().filter(a =>
-    a.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    a.code.toLowerCase().includes(searchQuery.toLowerCase())
+  const filteredAreas = getChildrenOfSelected().filter(
+    (a) =>
+      a.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      a.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (a.description || '').toLowerCase().includes(searchQuery.toLowerCase()),
   )
 
-  const selectedTreeArea = selectedNode
-    ? areas.find((a) => a.id === selectedNode)
-    : undefined
-  const selectedHasChildren = Boolean(
-    selectedTreeArea && areas.some((a) => a.parentId === selectedTreeArea.id),
-  )
-  const canDeleteSelectedFromTree = Boolean(selectedTreeArea && !selectedHasChildren)
+  const parentName = (parentId: string | null) => {
+    if (!parentId) return '—'
+    return areas.find((p) => p.id === parentId)?.name ?? '—'
+  }
 
-  const handleSaveArea = (data: any) => {
+  const breadcrumb = useMemo(
+    () => buildBreadcrumb(selectedNode, areas),
+    [selectedNode, areas],
+  )
+
+  const toggleRow = (id: string, checked: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  const toggleAllVisible = (checked: boolean) => {
+    if (!checked) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev)
+        filteredAreas.forEach((a) => next.delete(a.id))
+        return next
+      })
+      return
+    }
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      filteredAreas.forEach((a) => next.add(a.id))
+      return next
+    })
+  }
+
+  const handleSaveArea = (data: Record<string, unknown>) => {
+    const lid = (data.levelId as string | null | undefined) || undefined
+    const dto = {
+      code: data.code as string,
+      name: data.name as string,
+      parentId: (data.parentId as string | null) ?? null,
+      description: (data.description as string) ?? '',
+      ...(lid ? { levelId: lid } : {}),
+      status: data.status as 'active' | 'inactive',
+    }
     if (editingArea) {
-      updateGroupNode.mutate({ id: editingArea.id, dto: data })
+      updateGroupNode.mutate({ id: editingArea.id, dto })
     } else {
-      createGroupNode.mutate(data)
+      createGroupNode.mutate(dto)
     }
     setAreaDialogOpen(false)
+    setQuickCreateFromLevelId(null)
   }
 
   const handleDelete = () => {
@@ -99,6 +205,11 @@ export default function ProductionAreasPage() {
       onSuccess: () => {
         setDeleteDialogOpen(false)
         setDeletingArea(null)
+        setSelectedIds((s) => {
+          const n = new Set(s)
+          n.delete(deletedId)
+          return n
+        })
         if (selectedNode === deletedId) {
           setSelectedNode(parentId ?? null)
         }
@@ -107,106 +218,171 @@ export default function ProductionAreasPage() {
   }
 
   const handleExportExcel = () => {
-    const dataToExport = areas.map(a => ({
-      "Mã Khu Vực": a.code,
-      "Tên Khu Vực": a.name,
-      "Phân Cấp": levels.find(l => l.id === a.levelId)?.name,
-      "Trực Thuộc": areas.find(p => p.id === a.parentId)?.name || "N/A",
-      "Trạng Thái": a.status === 'active' ? 'Hoạt động' : 'Tạm dừng'
-    }))
+    const dataToExport = areas.map((a) => {
+      const lvl = a.levelId ? levelsById.get(a.levelId) : undefined
+      return {
+        'Mã Khu Vực': a.code,
+        'Tên Khu Vực': a.name,
+        'Mô tả': a.description,
+        'Mã tầng': lvl ? `T${lvl.order}` : '',
+        'Tên tầng': lvl?.name ?? '',
+        'Khu vực cha': parentName(a.parentId),
+        'Trạng Thái': a.status === 'active' ? 'Hoạt động' : 'Tạm dừng',
+      }
+    })
 
     const worksheet = XLSX.utils.json_to_sheet(dataToExport)
     const workbook = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Production Areas")
-    XLSX.writeFile(workbook, `Khu_vuc_san_xuat_${new Date().toISOString().split("T")[0]}.xlsx`)
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Production Areas')
+    XLSX.writeFile(
+      workbook,
+      `Khu_vuc_san_xuat_${new Date().toISOString().split('T')[0]}.xlsx`,
+    )
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-100px)] gap-4">
-      {/* Header */}
+    <div className="flex h-[calc(100vh-100px)] flex-col gap-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Khu vực sản xuất</h1>
-          <p className="text-sm text-muted-foreground">Quản lý sơ đồ tổ chức và phân cấp nhà máy</p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={handleExportExcel} className="h-9">
-            <FileDown className="h-4 w-4 mr-2" /> Xuất Excel
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9 text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
-            disabled={!canDeleteSelectedFromTree}
-            title={
-              !selectedTreeArea
-                ? "Chọn một khu vực trên sơ đồ để xóa"
-                : selectedHasChildren
-                  ? "Chỉ xóa được khu vực không có khu vực con (leaf node)"
-                  : `Xóa \"${selectedTreeArea.name}\"`
-            }
-            onClick={() => {
-              if (!selectedTreeArea || selectedHasChildren) return
-              setDeletingArea(selectedTreeArea)
-              setDeleteDialogOpen(true)
-            }}
-          >
-            <Trash2 className="h-4 w-4 mr-2" /> Xóa khu vực
-          </Button>
-          <Button size="sm" onClick={() => { setEditingArea(null); setAreaDialogOpen(true) }} className="bg-violet-600 hover:bg-violet-700 h-9">
-            <Plus className="h-4 w-4 mr-2" /> Thêm khu vực
-          </Button>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Khu vực sản xuất
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Quản lý sơ đồ tổ chức và phân cấp nhà máy
+          </p>
         </div>
       </div>
 
-      <div className="flex flex-1 gap-6 overflow-hidden">
-        {/* Left Sidebar - Tree */}
-        <div className="w-80 flex flex-col bg-card rounded-xl border border-border/60 shadow-sm overflow-hidden">
-          <div className="p-4 border-b bg-muted/50">
-            <h3 className="font-semibold text-sm flex items-center gap-2">
-              <LayoutGrid className="h-4 w-4 text-violet-600" /> Sơ đồ tổ chức
-            </h3>
+      <div className="flex min-h-0 flex-1 gap-6 overflow-hidden">
+        <div className="flex w-80 shrink-0 flex-col gap-3 overflow-hidden">
+          <div className="flex max-h-[42vh] min-h-0 flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
+            <AreaLevelSetup
+              levels={apiLevels}
+              areaCountByLevelId={(id) =>
+                areas.filter((a) => a.levelId === id).length
+              }
+              onQuickAddArea={(levelId) => {
+                setEditingArea(null)
+                setQuickCreateFromLevelId(levelId)
+                setAreaDialogOpen(true)
+              }}
+            />
           </div>
-          <AreaTree
-            areas={areas}
-            levels={levels}
-            selectedNode={selectedNode}
-            setSelectedNode={setSelectedNode}
-            onRename={(id, newName) =>
-              updateGroupNode.mutate({ id, dto: { name: newName } })
-            }
-          />
+
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
+            <div className="border-b bg-muted/50 px-3 py-2">
+              <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                Phân tầng
+              </h3>
+            </div>
+            <AreaTree
+              areas={areas}
+              levels={uiLevels}
+              selectedNode={selectedNode}
+              setSelectedNode={setSelectedNode}
+              onEdit={(area) => {
+                setQuickCreateFromLevelId(null)
+                setEditingArea(area as AreaRow)
+                setAreaDialogOpen(true)
+              }}
+              onDelete={(area) => {
+                setDeletingArea(area as AreaRow)
+                setDeleteDialogOpen(true)
+              }}
+            />
+          </div>
         </div>
 
-        {/* Main Content - Table */}
-        <div className="flex-1 flex flex-col gap-4">
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 max-w-sm">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Tìm kiếm khu vực..."
-                className="pl-9 h-10 transition-all focus:ring-violet-500/20"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
+        <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
+            <nav className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-sm text-muted-foreground">
+              {breadcrumb.map((crumb, i) => (
+                <React.Fragment key={crumb.id ?? 'root'}>
+                  {i > 0 && (
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-50" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedNode(crumb.id)}
+                    className={cn(
+                      'truncate rounded px-1.5 py-0.5 transition-colors hover:bg-muted hover:text-foreground',
+                      (crumb.id === null
+                        ? selectedNode === null
+                        : selectedNode === crumb.id) &&
+                        'font-medium text-violet-700',
+                    )}
+                  >
+                    {crumb.label}
+                  </button>
+                </React.Fragment>
+              ))}
+            </nav>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-48 min-w-[160px]">
+                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Tìm kiếm"
+                  className="h-9 pl-9"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9"
+                onClick={handleExportExcel}
+              >
+                <FileDown className="mr-2 h-4 w-4" /> Xuất File
+              </Button>
+              <Button
+                size="sm"
+                className="h-9 bg-violet-600 hover:bg-violet-700"
+                onClick={() => {
+                  setQuickCreateFromLevelId(null)
+                  setEditingArea(null)
+                  setAreaDialogOpen(true)
+                }}
+              >
+                <Plus className="mr-2 h-4 w-4" /> Thêm mới
+              </Button>
             </div>
           </div>
 
-          <AreaTable
-            areas={filteredAreas}
-            levels={levels}
-            onEdit={(area) => { setEditingArea(area); setAreaDialogOpen(true) }}
-            onDelete={(area) => { setDeletingArea(area); setDeleteDialogOpen(true) }}
-          />
+          <div className="min-h-0 flex-1 overflow-auto">
+            <AreaTable
+              areas={filteredAreas}
+              levelsById={levelsById}
+              parentName={parentName}
+              selectedIds={selectedIds}
+              onToggleRow={toggleRow}
+              onToggleAllVisible={toggleAllVisible}
+              onEdit={(area) => {
+                setQuickCreateFromLevelId(null)
+                setEditingArea(area)
+                setAreaDialogOpen(true)
+              }}
+              onDelete={(area) => {
+                setDeletingArea(area)
+                setDeleteDialogOpen(true)
+              }}
+            />
+          </div>
         </div>
       </div>
 
       <AreaFormModal
         isOpen={areaDialogOpen}
-        setOpen={setAreaDialogOpen}
+        setOpen={(open) => {
+          setAreaDialogOpen(open)
+          if (!open) setQuickCreateFromLevelId(null)
+        }}
         editingArea={editingArea}
-        lockedParentId={editingArea ? null : selectedNode}
-        levels={levels}
+        lockedParentId={
+          editingArea ? null : quickCreateFromLevelId ? null : selectedNode
+        }
+        quickCreateLevelId={quickCreateFromLevelId}
+        levels={uiLevels}
         areas={areas}
         onSave={handleSaveArea}
       />
@@ -221,4 +397,3 @@ export default function ProductionAreasPage() {
     </div>
   )
 }
-

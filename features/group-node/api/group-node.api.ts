@@ -6,6 +6,9 @@ export interface GroupNode {
   code: string
   parentId: string | null
   tenantId?: string
+  levelId?: string | null
+  description?: string
+  status?: 'active' | 'inactive'
   createdAt?: string
   updatedAt?: string
 }
@@ -14,9 +17,19 @@ export interface CreateGroupNodeDto {
   name: string
   code: string
   parentId?: string | null
+  description?: string
+  levelId?: string | null
+  status?: 'active' | 'inactive'
 }
 
-export interface UpdateGroupNodeDto extends Partial<CreateGroupNodeDto> {}
+export interface UpdateGroupNodeDto {
+  name?: string
+  code?: string
+  parentId?: string | null
+  description?: string
+  levelId?: string | null
+  status?: 'active' | 'inactive'
+}
 
 export const groupNodeApi = {
   getAll: async (): Promise<GroupNode[]> => {
@@ -26,7 +39,10 @@ export const groupNodeApi = {
     return items.map((item: any) => ({
       ...item,
       id: item.id || item._id,
-      parentId: item.parentId || null,
+      parentId: item.parentId ?? null,
+      levelId: item.levelId ?? null,
+      description: item.description ?? '',
+      status: item.status === 'inactive' ? 'inactive' : 'active',
     }))
   },
 

@@ -1,11 +1,16 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { useEquipmentCatalog, useProducts, useProductionAreasCatalog } from "@/features/products/hooks/useProductsCatalog"
 import { useStoppageReasons } from "@/features/stoppage-reasons/hooks/useStoppageReasons"
 import { useNgReasons } from "@/features/ng-reasons/hooks/useNgReasons"
 import { useWorkShifts } from "@/features/work-shifts/hooks/useWorkShifts"
-import { useWorkSchedules } from "@/features/work-schedules/hooks/useWorkSchedules"
+import {
+  useCreateWorkScheduleMutation,
+  useDeleteWorkScheduleMutation,
+  useUpdateWorkScheduleMutation,
+  useWorkSchedules,
+} from "@/features/work-schedules/hooks/useWorkSchedules"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DataTable, StatusBadge, type Column } from "@/components/oee/data-table"
 import { FormDialog, type FormField } from "@/components/oee/form-dialog"
@@ -17,6 +22,7 @@ import type {
   StoppageReason,
   NGReason,
   WorkShift,
+  WorkDayOfWeek,
   WorkSchedule,
 } from "@/lib/types"
 import {
@@ -160,6 +166,23 @@ const stoppageReasonColumns: Column<StoppageReason>[] = [
     render: (item) => <span className="text-primary font-medium">{item.code}</span>,
   },
   { key: "name", header: "TÊN NGUYÊN NHÂN" },
+  {
+    key: "type",
+    header: "LOẠI",
+    render: (item) => (
+      <span className="text-sm">{item.type === "error" ? "Lỗi" : "Chờ"}</span>
+    ),
+  },
+  {
+    key: "scope",
+    header: "PHẠM VI MÁY",
+    render: (item) =>
+      item.assetApplyScope === "ALL" ? (
+        <span className="text-sm">Tất cả máy</span>
+      ) : (
+        <span className="text-sm">{item.assetIds?.length ?? 0} máy</span>
+      ),
+  },
   { key: "description", header: "MÔ TẢ" },
   {
     key: "status",
@@ -168,13 +191,37 @@ const stoppageReasonColumns: Column<StoppageReason>[] = [
   },
 ]
 
-const ngReasonColumns: Column<NGReason>[] = [
+function formatNgProductCell(
+  item: NGReason,
+  productMap: Map<string, string>,
+): string {
+  if (item.productApplyScope === "ALL") return "Tất cả SP"
+  const names = item.productIds
+    .map((id) => productMap.get(id) || id)
+    .filter(Boolean)
+  if (names.length === 0) return "—"
+  if (names.length <= 2) return names.join(", ")
+  return `${names.slice(0, 2).join(", ")} +${names.length - 2}`
+}
+
+const buildNgReasonColumns = (
+  productMap: Map<string, string>,
+): Column<NGReason>[] => [
   {
     key: "code",
-    header: "MÃ NGUYÊN NHÂN",
+    header: "MÃ LỖI",
     render: (item) => <span className="text-primary font-medium">{item.code}</span>,
   },
-  { key: "name", header: "TÊN NGUYÊN NHÂN" },
+  { key: "name", header: "TÊN NGUYÊN NHÂN NG" },
+  {
+    key: "products",
+    header: "SẢN PHẨM",
+    render: (item) => (
+      <span className="text-sm text-slate-700">
+        {formatNgProductCell(item, productMap)}
+      </span>
+    ),
+  },
   { key: "description", header: "MÔ TẢ" },
   {
     key: "status",
@@ -182,6 +229,26 @@ const ngReasonColumns: Column<NGReason>[] = [
     render: (item) => <StatusBadge status={String(item.status).toLowerCase() as any} />,
   },
 ]
+
+const SCHEDULE_DAY_VI: Record<WorkDayOfWeek, string> = {
+  Monday: "T2",
+  Tuesday: "T3",
+  Wednesday: "T4",
+  Thursday: "T5",
+  Friday: "T6",
+  Saturday: "T7",
+  Sunday: "CN",
+}
+
+function defaultScheduleEffectiveRange() {
+  const from = new Date()
+  const to = new Date(from)
+  to.setFullYear(to.getFullYear() + 1)
+  return {
+    effectiveFrom: from.toISOString().slice(0, 10),
+    effectiveTo: to.toISOString().slice(0, 10),
+  }
+}
 
 const workShiftColumns: Column<WorkShift>[] = [
   {
@@ -208,9 +275,24 @@ const workScheduleColumns: Column<WorkSchedule>[] = [
   { key: "name", header: "TÊN LỊCH" },
   { key: "description", header: "MÔ TẢ" },
   {
+    key: "workDays",
+    header: "NGÀY LÀM",
+    render: (item) => (
+      <span className="text-slate-700">
+        {item.workDays.map((d) => SCHEDULE_DAY_VI[d]).join(", ")}
+      </span>
+    ),
+  },
+  { key: "effectiveFrom", header: "HIỆU LỰC TỪ" },
+  { key: "effectiveTo", header: "HIỆU LỰC ĐẾN" },
+  {
     key: "status",
     header: "TRẠNG THÁI",
-    render: (item) => <StatusBadge status={String(item.status).toLowerCase() as any} />,
+    render: (item) => (
+      <StatusBadge
+        status={String(item.status).toLowerCase() as "active" | "inactive"}
+      />
+    ),
   },
 ]
 
@@ -274,6 +356,9 @@ export default function MasterDataPage() {
   const { data: ngData } = useNgReasons()
   const { data: shiftsData } = useWorkShifts()
   const { data: schedulesData } = useWorkSchedules()
+  const createScheduleMut = useCreateWorkScheduleMutation()
+  const updateScheduleMut = useUpdateWorkScheduleMutation()
+  const deleteScheduleMut = useDeleteWorkScheduleMutation()
 
   const [activeTab, setActiveTab] = useState<TabType>("equipment")
   const [equipment, setEquipment] = useState<Equipment[]>([])
@@ -310,10 +395,28 @@ export default function MasterDataPage() {
     ProductionProcess[]
   >(initialProductionProcesses)
 
+  const productMap = useMemo(() => {
+    const m = new Map<string, string>()
+    products.forEach((p) => m.set(p.id, `${p.code} — ${p.name}`))
+    return m
+  }, [products])
+
   const [formOpen, setFormOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<any>(null)
   const [deletingItem, setDeletingItem] = useState<any>(null)
+
+  const formInitialData = useMemo(() => {
+    if (!editingItem) return undefined
+    if (activeTab === "schedules") {
+      const s = editingItem as WorkSchedule
+      return {
+        ...s,
+        status: s.status === "INACTIVE" ? "inactive" : "active",
+      }
+    }
+    return editingItem
+  }, [editingItem, activeTab])
 
   const handleAdd = () => {
     setEditingItem(null)
@@ -330,7 +433,46 @@ export default function MasterDataPage() {
     setDeleteOpen(true)
   }
 
-  const handleFormSubmit = (data: any) => {
+  const handleFormSubmit = async (data: any) => {
+    if (activeTab === "schedules") {
+      try {
+        if (editingItem) {
+          const prev = editingItem as WorkSchedule
+          const st =
+            data.status === "inactive" || data.status === "INACTIVE"
+              ? "INACTIVE"
+              : "ACTIVE"
+          await updateScheduleMut.mutateAsync({
+            id: prev.id,
+            dto: {
+              code: String(data.code ?? prev.code).trim(),
+              name: String(data.name ?? prev.name).trim(),
+              description:
+                data.description !== undefined
+                  ? String(data.description)
+                  : (prev.description ?? ""),
+              status: st,
+            },
+          })
+        } else {
+          const r = defaultScheduleEffectiveRange()
+          await createScheduleMut.mutateAsync({
+            code: String(data.code).trim(),
+            name: String(data.name).trim(),
+            description: String(data.description ?? ""),
+            shiftIds: [],
+            workDays: [],
+            effectiveFrom: r.effectiveFrom,
+            effectiveTo: r.effectiveTo,
+            status: data.status === "inactive" ? "INACTIVE" : "ACTIVE",
+          })
+        }
+      } catch {
+        /* mutation shows toast */
+      }
+      return
+    }
+
     if (editingItem) {
       // Update existing
       switch (activeTab) {
@@ -354,21 +496,44 @@ export default function MasterDataPage() {
             )
           )
           break
-        case "ng":
+        case "ng": {
+          const scope = data.productApplyScope as "ALL" | "SPECIFIC" | undefined
+          const rawPids = data.productIds
+          const productIds =
+            scope === "SPECIFIC" && Array.isArray(rawPids)
+              ? (rawPids as string[]).filter(Boolean)
+              : scope === "ALL" || !scope
+                ? []
+                : (editingItem as NGReason).productIds || []
           setNGReasons(
-            ngReasons.map((r) => (r.id === editingItem.id ? { ...r, ...data } : r))
+            ngReasons.map((r) =>
+              r.id === editingItem.id
+                ? ({
+                    ...r,
+                    ...data,
+                    productApplyScope: scope ?? r.productApplyScope,
+                    productIds:
+                      (scope ?? r.productApplyScope) === "ALL" ? [] : productIds,
+                  } as NGReason)
+                : r,
+            ),
           )
           break
+        }
         case "shifts":
           setWorkShifts(
-            workShifts.map((s) => (s.id === editingItem.id ? { ...s, ...data } : s))
-          )
-          break
-        case "schedules":
-          setWorkSchedules(
-            workSchedules.map((s) =>
-              s.id === editingItem.id ? { ...s, ...data } : s
-            )
+            workShifts.map((s) => {
+              if (s.id !== editingItem.id) return s
+              const d = data as Partial<WorkShift>
+              const keepBreaks =
+                !Object.prototype.hasOwnProperty.call(d, "breakTimes") ||
+                !Array.isArray(d.breakTimes)
+              return {
+                ...s,
+                ...d,
+                breakTimes: keepBreaks ? s.breakTimes : d.breakTimes!,
+              } as WorkShift
+            }),
           )
           break
         case "processes":
@@ -400,14 +565,36 @@ export default function MasterDataPage() {
         case "stoppage":
           setStoppageReasons([...stoppageReasons, newItem as StoppageReason])
           break
-        case "ng":
-          setNGReasons([...ngReasons, newItem as NGReason])
+        case "ng": {
+          const scope = data.productApplyScope as "ALL" | "SPECIFIC"
+          const rawPids = data.productIds
+          const productIds =
+            scope === "ALL"
+              ? []
+              : Array.isArray(rawPids)
+                ? (rawPids as string[]).filter(Boolean)
+                : []
+          setNGReasons([
+            ...ngReasons,
+            {
+              ...newItem,
+              productApplyScope: scope,
+              productIds,
+              status: (data.status as "active" | "inactive") || "active",
+            } as NGReason,
+          ])
           break
+        }
         case "shifts":
-          setWorkShifts([...workShifts, newItem as WorkShift])
-          break
-        case "schedules":
-          setWorkSchedules([...workSchedules, newItem as WorkSchedule])
+          setWorkShifts([
+            ...workShifts,
+            {
+              ...(newItem as WorkShift),
+              breakTimes: Array.isArray((data as Partial<WorkShift>).breakTimes)
+                ? (data as WorkShift).breakTimes
+                : [],
+            },
+          ])
           break
         case "processes":
           setProcesses([...processes, newItem as Process])
@@ -419,7 +606,11 @@ export default function MasterDataPage() {
     }
   }
 
-  const handleDeleteConfirm = () => {
+  const handleDeleteConfirm = async () => {
+    if (activeTab === "schedules") {
+      await deleteScheduleMut.mutateAsync(deletingItem.id)
+      return
+    }
     switch (activeTab) {
       case "equipment":
         setEquipment(equipment.filter((e) => e.id !== deletingItem.id))
@@ -438,9 +629,6 @@ export default function MasterDataPage() {
         break
       case "shifts":
         setWorkShifts(workShifts.filter((s) => s.id !== deletingItem.id))
-        break
-      case "schedules":
-        setWorkSchedules(workSchedules.filter((s) => s.id !== deletingItem.id))
         break
       case "processes":
         setProcesses(processes.filter((p) => p.id !== deletingItem.id))
@@ -541,8 +729,25 @@ export default function MasterDataPage() {
         ]
       case "ng":
         return [
-          { key: "code", label: "Mã nguyên nhân", type: "text", placeholder: "VD: NG001", required: true },
+          { key: "code", label: "Mã lỗi", type: "text", placeholder: "VD: NG001", required: true },
           { key: "name", label: "Tên nguyên nhân NG", type: "text", placeholder: "Nhập tên nguyên nhân sản phẩm lỗi", required: true },
+          {
+            key: "productApplyScope",
+            label: "Phạm vi sản phẩm",
+            type: "select",
+            required: true,
+            options: [
+              { value: "ALL", label: "Tất cả sản phẩm" },
+              { value: "SPECIFIC", label: "Sản phẩm cụ thể" },
+            ],
+          },
+          {
+            key: "productIds",
+            label: "Sản phẩm áp dụng",
+            type: "multiselect",
+            required: false,
+            options: products.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` })),
+          },
           { key: "description", label: "Mô tả", type: "textarea", placeholder: "Nhập mô tả chi tiết" },
           {
             key: "status",
@@ -681,7 +886,7 @@ export default function MasterDataPage() {
       case "stoppage":
         return stoppageReasonColumns
       case "ng":
-        return ngReasonColumns
+        return buildNgReasonColumns(productMap)
       case "shifts":
         return workShiftColumns
       case "schedules":
@@ -762,9 +967,24 @@ export default function MasterDataPage() {
           onOpenChange={setFormOpen}
           title={editingItem ? "Chỉnh sửa" : "Thêm mới"}
           fields={getFormFields()}
-          initialData={editingItem}
+          initialData={formInitialData}
           onSubmit={handleFormSubmit}
           isEditing={!!editingItem}
+          crossFieldValidate={
+            activeTab === "ng"
+              ? (formData) => {
+                  const errs: Record<string, string> = {}
+                  if (formData.productApplyScope === "SPECIFIC") {
+                    const ids = formData.productIds
+                    if (!Array.isArray(ids) || ids.length === 0) {
+                      errs.productIds =
+                        "Khi chọn phạm vi sản phẩm cụ thể, vui lòng chọn ít nhất một sản phẩm."
+                    }
+                  }
+                  return errs
+                }
+              : undefined
+          }
         />
 
         <DeleteDialog

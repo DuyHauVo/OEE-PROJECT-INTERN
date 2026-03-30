@@ -11,7 +11,6 @@ interface Equipment {
   areaName: string
   description: string
   status: 'active' | 'inactive'
-  purchaseDate: string
 }
 
 interface EquipmentFormModalProps {
@@ -33,7 +32,6 @@ export function EquipmentFormModal({ isOpen, setOpen, editingItem, productionAre
       required: true,
       options: productionAreas.map((a) => ({ value: a.id, label: a.name })),
     },
-    { key: "purchaseDate", label: "Ngày mua", type: "date", required: true },
     { key: "description", label: "Mô tả", type: "textarea", placeholder: "Nhập mô tả thiết bị" },
     {
       key: "status",
@@ -54,7 +52,7 @@ export function EquipmentFormModal({ isOpen, setOpen, editingItem, productionAre
       title={editingItem ? "Cập nhật thiết bị" : "Thêm thiết bị mới"}
       description="Nhập thông tin chi tiết cho thiết bị sản xuất."
       fields={formFields}
-      initialData={editingItem || {}}
+      initialData={editingItem ?? { status: "active" }}
       onSubmit={onSave}
     />
   )

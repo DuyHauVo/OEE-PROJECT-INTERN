@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from "react"
 import { useAssignments } from "@/hooks/use-assignments"
 import { useAssets } from "@/features/asset/hooks/useAssets"
 import { useStoppageReasons } from "@/features/stoppage-reasons/hooks/useStoppageReasons"
+import { filterStoppageReasonsForAsset } from "@/features/stoppage-reasons/utils/stoppage-reason-filters"
 import { useNgReasons } from "@/features/ng-reasons/hooks/useNgReasons"
+import { filterNgReasonsForProduct } from "@/features/ng-reasons/utils/ng-reason-filters"
 import {
   useCompleteProductionLogMutation,
   usePauseProductionLogMutation,
@@ -88,6 +90,16 @@ export default function ProductionUpdatePage() {
     stoppageEntries: Array<{ id: string; time: string; interval: string; reason: string }>
   } | null>(null)
   const [taskDetailModalOpen, setTaskDetailModalOpen] = useState(false)
+
+  const stoppageReasonsForTask = useMemo(
+    () => filterStoppageReasonsForAsset(stoppageReasons, selectedTask?.equipmentId),
+    [stoppageReasons, selectedTask?.equipmentId],
+  )
+
+  const ngReasonsForTask = useMemo(
+    () => filterNgReasonsForProduct(ngReasons, selectedTask?.productId),
+    [ngReasons, selectedTask?.productId],
+  )
 
   useEffect(() => {
     setIsHydrated(true)
@@ -344,8 +356,8 @@ export default function ProductionUpdatePage() {
         open={detailDialogOpen}
         onOpenChange={setDetailDialogOpen}
         selectedTask={selectedTask}
-        ngReasons={ngReasons}
-        stoppageReasons={stoppageReasons}
+        ngReasons={ngReasonsForTask}
+        stoppageReasons={stoppageReasonsForTask}
         readOnly={selectedTask?.status === "completed"}
         initialData={initialDialogData || undefined}
         onPause={async () => {

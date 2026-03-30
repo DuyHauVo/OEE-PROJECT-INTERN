@@ -12,7 +12,6 @@ interface Equipment {
   areaName: string
   description: string
   status: 'active' | 'inactive'
-  purchaseDate: string
 }
 
 interface EquipmentTableProps {
@@ -95,7 +94,7 @@ export function EquipmentTable({ equipmentList, onEdit, onDelete, onOpenDetail }
                     "hidden md:block px-2 py-0.5 rounded text-[10px] font-medium shrink-0",
                     eq.status === "active"
                       ? "bg-[#10B981]/10 text-[#10B981]"
-                      : "bg-[#6B7280]/10 text-[#6B7280]"
+                      : "bg-destructive/10 text-destructive"
                   )}
                 >
                   {eq.status === "active" ? "Hoạt động" : "Ngừng"}

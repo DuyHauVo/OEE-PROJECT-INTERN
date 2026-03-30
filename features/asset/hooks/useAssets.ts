@@ -67,7 +67,6 @@ export interface Equipment {
   tbIotDeviceId?: string
   description: string
   status: 'active' | 'inactive'
-  purchaseDate: string
 }
 
 export function useMappedAssets(): {
@@ -86,7 +85,6 @@ export function useMappedAssets(): {
       tbIotDeviceId: item.tbIotDeviceId,
       description: item.description || "",
       status: item.status?.toLowerCase() === 'active' ? 'active' : 'inactive',
-      purchaseDate: item.purchaseDate,
     }))
   }, [rawAssets])
 

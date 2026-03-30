@@ -1,16 +1,36 @@
 "use client"
 
-import { useState, useMemo, useEffect } from "react"
+import { useMemo, useState } from "react"
 import { MasterDataLayout } from "@/components/oee/master-data-layout"
 import { DataTable, StatusBadge, type Column } from "@/components/oee/data-table"
 import { FormDialog, type FormField } from "@/components/oee/form-dialog"
 import { DeleteDialog } from "@/components/oee/delete-dialog"
-import { useNgReasons } from "@/features/ng-reasons/hooks/useNgReasons"
+import {
+  useCreateNgReasonMutation,
+  useDeleteNgReasonMutation,
+  useNgReasonsQuery,
+  useUpdateNgReasonMutation,
+} from "@/features/ng-reasons/hooks/useNgReasons"
 import { useProducts } from "@/features/products/hooks/useProductsCatalog"
 import type { NGReason } from "@/lib/types"
 import { AlertCircle } from "lucide-react"
 
-const columns: Column<NGReason>[] = [
+function formatProductCell(
+  item: NGReason,
+  productMap: Map<string, string>,
+): string {
+  if (item.productApplyScope === "ALL") return "Tất cả sản phẩm"
+  const names = item.productIds
+    .map((id) => productMap.get(id) || id)
+    .filter(Boolean)
+  if (names.length === 0) return "—"
+  if (names.length <= 2) return names.join(", ")
+  return `${names.slice(0, 2).join(", ")} +${names.length - 2}`
+}
+
+const columns = (
+  productMap: Map<string, string>,
+): Column<NGReason>[] => [
   {
     key: "code",
     header: "MÃ LỖI",
@@ -21,8 +41,11 @@ const columns: Column<NGReason>[] = [
     header: "TÊN NGUYÊN NHÂN NG",
   },
   {
-    key: "productApplied",
+    key: "products",
     header: "SẢN PHẨM",
+    render: (item) => (
+      <span className="text-sm text-slate-700">{formatProductCell(item, productMap)}</span>
+    ),
   },
   {
     key: "description",
@@ -36,13 +59,17 @@ const columns: Column<NGReason>[] = [
 ]
 
 export default function NGReasonsPage() {
-  const { data: reasonsData } = useNgReasons()
+  const { data: reasons = [] } = useNgReasonsQuery()
   const { data: products = [] } = useProducts()
-  const [reasons, setReasons] = useState<NGReason[]>([])
+  const createMutation = useCreateNgReasonMutation()
+  const updateMutation = useUpdateNgReasonMutation()
+  const deleteMutation = useDeleteNgReasonMutation()
 
-  useEffect(() => {
-    if (reasonsData) setReasons(reasonsData)
-  }, [reasonsData])
+  const productMap = useMemo(() => {
+    const m = new Map<string, string>()
+    products.forEach((p) => m.set(p.id, `${p.code} — ${p.name}`))
+    return m
+  }, [products])
 
   const formFields: FormField[] = useMemo(
     () => [
@@ -61,11 +88,21 @@ export default function NGReasonsPage() {
         required: true,
       },
       {
-        key: "productApplied",
-        label: "Sản phẩm áp dụng",
+        key: "productApplyScope",
+        label: "Phạm vi sản phẩm",
         type: "select",
         required: true,
-        options: products.map((p) => ({ value: p.name, label: p.name })),
+        options: [
+          { value: "ALL", label: "Tất cả sản phẩm" },
+          { value: "SPECIFIC", label: "Sản phẩm cụ thể" },
+        ],
+      },
+      {
+        key: "productIds",
+        label: "Sản phẩm áp dụng",
+        type: "multiselect",
+        required: false,
+        options: products.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` })),
       },
       {
         key: "description",
@@ -84,8 +121,9 @@ export default function NGReasonsPage() {
         ],
       },
     ],
-    [products]
+    [products],
   )
+
   const [formOpen, setFormOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<NGReason | null>(null)
@@ -106,30 +144,52 @@ export default function NGReasonsPage() {
     setDeleteOpen(true)
   }
 
-  const handleSubmit = (data: Record<string, unknown>) => {
+  const buildDto = (data: Record<string, unknown>) => {
+    const scope = data.productApplyScope as "ALL" | "SPECIFIC"
+    const rawIds = data.productIds
+    const productIds =
+      scope === "ALL"
+        ? []
+        : Array.isArray(rawIds)
+          ? (rawIds as string[]).filter(Boolean)
+          : []
+    return {
+      code: String(data.code ?? "").trim(),
+      name: String(data.name ?? "").trim(),
+      productApplyScope: scope,
+      productIds,
+      description: String(data.description ?? "").trim(),
+      status: (data.status === "inactive" ? "INACTIVE" : "ACTIVE") as
+        | "ACTIVE"
+        | "INACTIVE",
+    }
+  }
+
+  const handleSubmit = async (data: Record<string, unknown>) => {
+    const dto = buildDto(data)
     if (editingItem) {
-      setReasons((prev) =>
-        prev.map((item) =>
-          item.id === editingItem.id ? ({ ...item, ...data } as NGReason) : item
-        )
-      )
+      await updateMutation.mutateAsync({ id: editingItem.id, dto })
     } else {
-      const newItem: NGReason = {
-        id: `ng-${Date.now()}`,
-        code: String(data.code),
-        name: String(data.name),
-        productApplied: String(data.productApplied),
-        description: String(data.description || ""),
-        status: data.status as "active" | "inactive",
-      }
-      setReasons((prev) => [...prev, newItem])
+      await createMutation.mutateAsync(dto)
     }
   }
 
   const handleConfirmDelete = async () => {
     if (deletingItem) {
-      setReasons((prev) => prev.filter((item) => item.id !== deletingItem.id))
+      await deleteMutation.mutateAsync(deletingItem.id)
     }
+  }
+
+  const crossFieldValidate = (formData: Record<string, unknown>) => {
+    const errs: Record<string, string> = {}
+    if (formData.productApplyScope === "SPECIFIC") {
+      const ids = formData.productIds
+      if (!Array.isArray(ids) || ids.length === 0) {
+        errs.productIds =
+          "Khi chọn phạm vi sản phẩm cụ thể, vui lòng chọn ít nhất một sản phẩm."
+      }
+    }
+    return errs
   }
 
   return (
@@ -142,7 +202,7 @@ export default function NGReasonsPage() {
         totalRecords={reasons.length}
       >
         <DataTable
-          columns={columns}
+          columns={columns(productMap)}
           data={reasons}
           searchPlaceholder="Tìm kiếm theo tên hoặc mã lỗi..."
           onAdd={handleAdd}
@@ -163,6 +223,7 @@ export default function NGReasonsPage() {
         initialData={editingItem || undefined}
         onSubmit={handleSubmit}
         isEditing={!!editingItem}
+        crossFieldValidate={crossFieldValidate}
       />
 
       <DeleteDialog
@@ -174,4 +235,3 @@ export default function NGReasonsPage() {
     </>
   )
 }
-

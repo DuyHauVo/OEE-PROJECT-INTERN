@@ -26,6 +26,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Loader2, CalendarIcon, Eye, EyeOff } from "lucide-react"
 import { format, parse } from "date-fns"
 import { vi } from "date-fns/locale"
@@ -34,11 +35,22 @@ import { cn } from "@/lib/utils"
 export interface FormField {
   key: string
   label: string
-  type: "text" | "number" | "select" | "textarea" | "time" | "date" | "password"
+  type:
+    | "text"
+    | "number"
+    | "select"
+    | "textarea"
+    | "time"
+    | "date"
+    | "password"
+    | "multiselect"
+    | "readonly"
   placeholder?: string
   required?: boolean
   options?: { value: string; label: string }[]
   disabled?: boolean
+  /** Hiển thị chỉ đọc, dựa trên các field khác trong form */
+  computeDisplay?: (formData: Record<string, unknown>) => string
 }
 
 interface FormDialogProps<T> {
@@ -48,8 +60,12 @@ interface FormDialogProps<T> {
   description?: string
   fields: FormField[]
   initialData?: Partial<T>
-  onSubmit: (data: Record<string, unknown>) => void
+  onSubmit: (data: Record<string, unknown>) => void | Promise<void>
   isEditing?: boolean
+  /** Extra validation across fields (e.g. SPECIFIC scope requires selected assets) */
+  crossFieldValidate?: (
+    formData: Record<string, unknown>,
+  ) => Record<string, string>
 }
 
 export function FormDialog<T>({
@@ -61,6 +77,7 @@ export function FormDialog<T>({
   initialData,
   onSubmit,
   isEditing = false,
+  crossFieldValidate,
 }: FormDialogProps<T>) {
   const [formData, setFormData] = useState<Record<string, unknown>>({})
   const [initialFormData, setInitialFormData] = useState<Record<string, unknown>>({})
@@ -77,7 +94,10 @@ export function FormDialog<T>({
         // Reset form with default values
         dataToSet = {}
         fields.forEach(field => {
-          if (field.type === "select" && field.options?.length) {
+          if (field.type === "readonly") return
+          if (field.type === "multiselect") {
+            dataToSet[field.key] = []
+          } else if (field.type === "select" && field.options?.length) {
             dataToSet[field.key] = field.options[0].value
           } else {
             dataToSet[field.key] = ""
@@ -104,10 +124,21 @@ export function FormDialog<T>({
   const validate = (): boolean => {
     const newErrors: Record<string, string> = {}
     fields.forEach(field => {
-      if (field.required && !formData[field.key]) {
-        newErrors[field.key] = `${field.label} là bắt buộc`
+      if (field.type === "readonly") return
+      if (field.required) {
+        const v = formData[field.key]
+        if (field.type === "multiselect") {
+          if (!Array.isArray(v) || v.length === 0) {
+            newErrors[field.key] = `${field.label} là bắt buộc`
+          }
+        } else if (!v) {
+          newErrors[field.key] = `${field.label} là bắt buộc`
+        }
       }
     })
+    if (crossFieldValidate) {
+      Object.assign(newErrors, crossFieldValidate(formData))
+    }
     setErrors(newErrors)
     return Object.keys(newErrors).length === 0
   }
@@ -133,6 +164,62 @@ export function FormDialog<T>({
     const value = formData[field.key]
 
     switch (field.type) {
+      case "multiselect": {
+        const assetScopeAll =
+          field.key === "assetIds" && formData["assetApplyScope"] === "ALL"
+        const productScopeAll =
+          field.key === "productIds" && formData["productApplyScope"] === "ALL"
+        if (assetScopeAll) {
+          return (
+            <p className="text-sm text-muted-foreground">
+              Áp dụng tất cả thiết bị — không cần chọn máy cụ thể.
+            </p>
+          )
+        }
+        if (productScopeAll) {
+          return (
+            <p className="text-sm text-muted-foreground">
+              Áp dụng tất cả sản phẩm — không cần chọn sản phẩm cụ thể.
+            </p>
+          )
+        }
+        const selected = Array.isArray(value) ? (value as string[]) : []
+        const emptyOptionsLabel =
+          field.key === "productIds"
+            ? "Chưa có danh sách sản phẩm"
+            : "Chưa có danh sách thiết bị"
+        return (
+          <div
+            className={cn(
+              "max-h-44 space-y-2 overflow-y-auto rounded-md border p-3",
+              errors[field.key] && "border-destructive",
+            )}
+          >
+            {field.options?.length ? (
+              field.options.map((option) => (
+                <label
+                  key={option.value}
+                  className="flex cursor-pointer items-center gap-2 text-sm"
+                >
+                  <Checkbox
+                    checked={selected.includes(option.value)}
+                    onCheckedChange={(checked) => {
+                      const next = checked
+                        ? [...selected, option.value]
+                        : selected.filter((x) => x !== option.value)
+                      handleChange(field.key, next)
+                    }}
+                  />
+                  <span>{option.label}</span>
+                </label>
+              ))
+            ) : (
+              <p className="text-sm text-muted-foreground">{emptyOptionsLabel}</p>
+            )}
+          </div>
+        )
+      }
+
       case "select":
         return (
           <Select
@@ -175,6 +262,16 @@ export function FormDialog<T>({
             className={errors[field.key] ? "border-destructive" : ""}
             disabled={field.disabled}
           />
+        )
+
+      case "readonly":
+        return (
+          <div
+            id={field.key}
+            className="rounded-md border border-dashed border-border bg-muted/40 px-3 py-2 text-sm font-semibold tabular-nums text-foreground"
+          >
+            {field.computeDisplay?.(formData) ?? "—"}
+          </div>
         )
 
       case "time":
@@ -276,7 +373,9 @@ export function FormDialog<T>({
             <div key={field.key} className="grid gap-2">
               <Label htmlFor={field.key}>
                 {field.label}
-                {field.required && <span className="text-destructive ml-1">*</span>}
+                {field.required && field.type !== "readonly" && (
+                  <span className="text-destructive ml-1">*</span>
+                )}
               </Label>
               {renderField(field)}
               {errors[field.key] && (

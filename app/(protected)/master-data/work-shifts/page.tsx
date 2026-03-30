@@ -1,7 +1,12 @@
 "use client"
 
-import { useState, useCallback, useEffect } from "react"
-import { useWorkShifts } from "@/features/work-shifts/hooks/useWorkShifts"
+import { useState, useCallback, useMemo } from "react"
+import {
+  useCreateWorkShiftMutation,
+  useDeleteWorkShiftMutation,
+  useUpdateWorkShiftMutation,
+  useWorkShiftsQuery,
+} from "@/features/work-shifts/hooks/useWorkShifts"
 import { MasterDataLayout } from "@/components/oee/master-data-layout"
 import { DataTable, type Column } from "@/components/oee/data-table"
 import { DeleteDialog } from "@/components/oee/delete-dialog"
@@ -44,12 +49,40 @@ function emptyBreak(): BreakTime {
   return { id: nextId(), from: "", to: "" }
 }
 
+const HH_MM = /^\d{2}:\d{2}$/
+
+function shiftFormToDto(data: Omit<WorkShift, "id">): CreateWorkShiftDto {
+  const breakTimes = data.breakTimes
+    .filter(
+      (b) =>
+        HH_MM.test(b.from.trim()) && HH_MM.test(b.to.trim()),
+    )
+    .map(({ from, to }) => ({ from: from.trim(), to: to.trim() }))
+  return {
+    code: data.code.trim(),
+    name: data.name.trim(),
+    startTime: data.startTime.trim(),
+    endTime: data.endTime.trim(),
+    breakTimes,
+    status: data.status === "inactive" ? "INACTIVE" : "ACTIVE",
+  }
+}
+
+function suggestNextCode(shifts: WorkShift[]): string {
+  let max = 0
+  for (const s of shifts) {
+    const m = /^CA(\d+)$/i.exec(s.code.trim())
+    if (m) max = Math.max(max, parseInt(m[1], 10))
+  }
+  return `CA${String(max + 1).padStart(3, "0")}`
+}
+
 // ---- Custom Add/Edit Dialog ----
 interface ShiftDialogProps {
   open: boolean
   onOpenChange: (v: boolean) => void
   initial: WorkShift | null
-  onSubmit: (data: Omit<WorkShift, "id">) => void
+  onSubmit: (data: Omit<WorkShift, "id">) => void | Promise<void>
   nextCode: string
 }
 
@@ -67,7 +100,7 @@ function ShiftDialog({
     name: "",
     startTime: "",
     endTime: "",
-    breakTimes: [emptyBreak()],
+    breakTimes: [],
     status: "active",
   }
 
@@ -106,11 +139,15 @@ function ShiftDialog({
       ),
     }))
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!form.code.trim() || !form.name.trim() || !form.startTime || !form.endTime)
       return
-    onSubmit(form)
-    onOpenChange(false)
+    try {
+      await Promise.resolve(onSubmit(form))
+      onOpenChange(false)
+    } catch {
+      // Mutations surface toast; keep dialog open
+    }
   }
 
   return (
@@ -196,38 +233,44 @@ function ShiftDialog({
               Thời gian nghỉ trong ca
             </p>
             <div className="border rounded-lg p-3 space-y-2 bg-secondary/30">
-              {form.breakTimes.map((bt) => (
-                <div key={bt.id} className="flex items-center gap-2">
-                  <div className="flex-1 space-y-1">
-                    <Label className="text-xs text-muted-foreground">Từ giờ</Label>
-                    <Input
-                      type="time"
-                      value={bt.from}
-                      onChange={(e) => updateBreak(bt.id, "from", e.target.value)}
-                      className="h-9 bg-background"
-                    />
+              {form.breakTimes.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-1">
+                  Không có giờ nghỉ — bấm &quot;Thêm thời gian nghỉ&quot; nếu cần.
+                </p>
+              ) : (
+                form.breakTimes.map((bt) => (
+                  <div key={bt.id} className="flex items-center gap-2">
+                    <div className="flex-1 space-y-1">
+                      <Label className="text-xs text-muted-foreground">Từ giờ</Label>
+                      <Input
+                        type="time"
+                        value={bt.from}
+                        onChange={(e) => updateBreak(bt.id, "from", e.target.value)}
+                        className="h-9 bg-background"
+                      />
+                    </div>
+                    <span className="mt-5 text-muted-foreground/60 shrink-0">→</span>
+                    <div className="flex-1 space-y-1">
+                      <Label className="text-xs text-muted-foreground">Đến giờ</Label>
+                      <Input
+                        type="time"
+                        value={bt.to}
+                        onChange={(e) => updateBreak(bt.id, "to", e.target.value)}
+                        className="h-9 bg-background"
+                      />
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="mt-5 h-9 w-9 shrink-0 hover:bg-destructive/10 hover:text-destructive text-muted-foreground"
+                      onClick={() => removeBreak(bt.id)}
+                      type="button"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
                   </div>
-                  <span className="mt-5 text-muted-foreground/60 shrink-0">→</span>
-                  <div className="flex-1 space-y-1">
-                    <Label className="text-xs text-muted-foreground">Đến giờ</Label>
-                    <Input
-                      type="time"
-                      value={bt.to}
-                      onChange={(e) => updateBreak(bt.id, "to", e.target.value)}
-                      className="h-9 bg-background"
-                    />
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="mt-5 h-9 w-9 shrink-0 hover:bg-destructive/10 hover:text-destructive text-muted-foreground"
-                    onClick={() => removeBreak(bt.id)}
-                    disabled={form.breakTimes.length === 1}
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-              ))}
+                ))
+              )}
 
               <Button
                 variant="outline"
@@ -339,7 +382,7 @@ const columns: Column<WorkShift>[] = [
         className={
           item.status === "active"
             ? "text-status-running border-status-running/30 bg-status-running/10"
-            : "text-muted-foreground border-muted bg-muted/50"
+            : "text-destructive border-destructive/30 bg-destructive/10"
         }
       >
         {item.status === "active" ? "Hoạt động" : "Ngừng hoạt động"}
@@ -350,17 +393,17 @@ const columns: Column<WorkShift>[] = [
 
 // ---- Main Page ----
 export default function WorkShiftsPage() {
-  const { data: shiftsData } = useWorkShifts()
-  const [shifts, setShifts] = useState<WorkShift[]>([])
-  useEffect(() => {
-    if (shiftsData) setShifts(shiftsData)
-  }, [shiftsData])
+  const { data: shifts = [] } = useWorkShiftsQuery()
+  const createMutation = useCreateWorkShiftMutation()
+  const updateMutation = useUpdateWorkShiftMutation()
+  const deleteMutation = useDeleteWorkShiftMutation()
+
   const [dialogOpen, setDialogOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<WorkShift | null>(null)
   const [deletingItem, setDeletingItem] = useState<WorkShift | null>(null)
 
-  const nextCode = `CA${String(shifts.length + 1).padStart(3, "0")}`
+  const nextCode = useMemo(() => suggestNextCode(shifts), [shifts])
 
   const handleAdd = () => {
     setEditingItem(null)
@@ -376,20 +419,21 @@ export default function WorkShiftsPage() {
   }
 
   const handleSubmit = useCallback(
-    (data: Omit<WorkShift, "id">) => {
+    async (data: Omit<WorkShift, "id">) => {
+      const dto = shiftFormToDto(data)
       if (editingItem) {
-        setShifts((prev) =>
-          prev.map((s) => (s.id === editingItem.id ? { ...s, ...data } : s))
-        )
+        await updateMutation.mutateAsync({ id: editingItem.id, dto })
       } else {
-        setShifts((prev) => [...prev, { id: `shift-${Date.now()}`, ...data }])
+        await createMutation.mutateAsync(dto)
       }
     },
-    [editingItem]
+    [editingItem, createMutation, updateMutation],
   )
 
   const handleConfirmDelete = async () => {
-    if (deletingItem) setShifts((prev) => prev.filter((s) => s.id !== deletingItem.id))
+    if (deletingItem) {
+      await deleteMutation.mutateAsync(deletingItem.id)
+    }
     setDeleteOpen(false)
   }
 

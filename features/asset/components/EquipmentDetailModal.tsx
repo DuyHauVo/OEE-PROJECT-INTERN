@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { FormDialog, type FormField } from '@/components/oee/form-dialog'
 import { DeleteDialog } from '@/components/oee/delete-dialog'
 import { useProducts } from '@/features/products/hooks/useProductsCatalog'
+import { computeTargetPerHour } from '@/lib/product-cycle'
 import {
   type ProductCycle,
   useCreateProductCycle,
@@ -25,7 +26,6 @@ interface Equipment {
   tbIotDeviceId?: string
   description: string
   status: 'active' | 'inactive'
-  purchaseDate: string
 }
 
 type DetailTab = "general" | "iot" | "products"
@@ -67,12 +67,24 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
         label: 'Chu kỳ chuẩn (giây)',
         type: 'number',
         required: true,
+        placeholder: 'VD: 60',
       },
       {
-        key: 'targetPerHour',
-        label: 'Sản lượng định mức (SP/giờ)',
+        key: 'quantityFactor',
+        label: 'Hệ số quy đổi counter IoT',
         type: 'number',
         required: true,
+        placeholder: 'Nhân counter telemetry → SP (mặc định 1)',
+      },
+      {
+        key: '_targetPreview',
+        label: 'Sản lượng định mức (SP/giờ) — chỉ từ chu kỳ: max(1, round(3600 ÷ chu kỳ))',
+        type: 'readonly',
+        computeDisplay: (d) => {
+          const c = Number(d.cycleTimeSec)
+          if (!Number.isFinite(c) || c < 1) return '—'
+          return String(computeTargetPerHour(c))
+        },
       },
       {
         key: 'status',
@@ -87,6 +99,23 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
     ],
     [products],
   )
+
+  const cycleFormInitialData = useMemo(() => {
+    if (editingCycle) {
+      return {
+        productId: editingCycle.productId,
+        cycleTimeSec: editingCycle.cycleTimeSec,
+        quantityFactor: editingCycle.quantityFactor ?? 1,
+        status: editingCycle.status,
+      }
+    }
+    return {
+      productId: '',
+      cycleTimeSec: '',
+      quantityFactor: 1,
+      status: 'ACTIVE' as const,
+    }
+  }, [editingCycle])
 
   if (!isOpen) return null
 
@@ -110,7 +139,7 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
       assetId: item.id,
       productId: String(data.productId),
       cycleTimeSec: Number(data.cycleTimeSec),
-      targetPerHour: Number(data.targetPerHour),
+      quantityFactor: Number(data.quantityFactor),
       status: (String(data.status) === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE') as
         | 'ACTIVE'
         | 'INACTIVE',
@@ -193,7 +222,6 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
                   <InfoRow label="Tên thiết bị" value={item.name} />
                   <InfoRow label="Khu vực sản xuất" value={item.areaName} />
                   <InfoRow label="Trạng thái" value={item.status === 'active' ? 'Hoạt động' : 'Ngừng hoạt động'} />
-                  <InfoRow label="Ngày mua" value={item.purchaseDate} />
                 </div>
                 {item.description && (
                   <div className="mt-4 pt-4 border-t border-border/50">
@@ -220,7 +248,7 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div className="text-xs text-muted-foreground">
-                  Cấu hình danh sách sản phẩm chạy trên máy và chu kỳ chuẩn
+                  Chu kỳ chuẩn → định mức SP/giờ; hệ số IoT nhân với counter telemetry khi quy đổi sản lượng thực
                 </div>
                 <button
                   onClick={handleAddCycle}
@@ -239,6 +267,7 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
                       <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">MÃ SẢN PHẨM</th>
                       <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">TÊN SẢN PHẨM</th>
                       <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">CHU KỲ CHUẨN (GIÂY)</th>
+                      <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">HỆ SỐ IoT</th>
                       <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">SẢN LƯỢNG ĐỊNH MỨC</th>
                       <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">TRẠNG THÁI</th>
                       <th className="px-3 py-2 text-right text-[11px] text-muted-foreground">HÀNH ĐỘNG</th>
@@ -247,7 +276,7 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
                   <tbody>
                     {productCycles.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-3 py-8 text-center text-xs text-muted-foreground">
+                        <td colSpan={8} className="px-3 py-8 text-center text-xs text-muted-foreground">
                           Chưa có dữ liệu Sản phẩm & Chu kỳ
                         </td>
                       </tr>
@@ -258,7 +287,12 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
                           <td className="px-3 py-2 text-xs font-semibold text-[#00C2A8]">{cycle.productCode}</td>
                           <td className="px-3 py-2 text-xs">{cycle.productName}</td>
                           <td className="px-3 py-2 text-xs">{cycle.cycleTimeSec}</td>
-                          <td className="px-3 py-2 text-xs">{cycle.targetPerHour} SP/giờ</td>
+                          <td className="px-3 py-2 text-xs tabular-nums">
+                            {cycle.quantityFactor ?? 1}
+                          </td>
+                          <td className="px-3 py-2 text-xs tabular-nums">
+                            {cycle.targetPerHour} SP/giờ
+                          </td>
                           <td className="px-3 py-2">
                             <Badge
                               variant="outline"
@@ -301,18 +335,9 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
           open={cycleFormOpen}
           onOpenChange={setCycleFormOpen}
           title="Sản phẩm & Chu kỳ"
-          description="Khai báo chu kỳ chuẩn theo sản phẩm cho thiết bị"
+          description="Định mức SP/giờ chỉ từ chu kỳ chuẩn; hệ số dùng khi quy đổi số đếm IoT thành sản lượng."
           fields={cycleFormFields}
-          initialData={
-            editingCycle
-              ? {
-                  productId: editingCycle.productId,
-                  cycleTimeSec: editingCycle.cycleTimeSec,
-                  targetPerHour: editingCycle.targetPerHour,
-                  status: editingCycle.status,
-                }
-              : undefined
-          }
+          initialData={cycleFormInitialData}
           onSubmit={handleSubmitCycle}
           isEditing={!!editingCycle}
         />
