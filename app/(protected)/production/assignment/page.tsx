@@ -55,7 +55,8 @@ import {
 import { format, parse } from "date-fns"
 import { vi } from "date-fns/locale"
 import { toast } from "sonner"
-import { useQueryClient } from "@tanstack/react-query"
+import { useQueryClient, useQueries } from "@tanstack/react-query"
+import { PRODUCT_CYCLES_QUERY_KEY } from "@/features/asset/hooks/useProductCycles"
 
 export default function ProductionAssignmentPage() {
   const { tasks, addTask, updateTask, deleteTask } = useAssignments()
@@ -125,6 +126,47 @@ export default function ProductionAssignmentPage() {
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([])
   const { data: productCycles = [] } = useProductCycles(formData.equipmentId || undefined)
 
+  const uniqueAssetIdsInTasks = useMemo(
+    () => [...new Set(tasks.map((t) => t.equipmentId))],
+    [tasks]
+  )
+
+  const productCycleQueries = useQueries({
+    queries: uniqueAssetIdsInTasks.map((assetId) => ({
+      queryKey: [...PRODUCT_CYCLES_QUERY_KEY, assetId],
+      queryFn: () => productCyclesApi.getByAsset(assetId),
+      enabled: Boolean(assetId),
+    })),
+  })
+
+  const cycleInfoByEquipmentProduct = useMemo(() => {
+    const map = new Map<string, { cycleTimeSec: number; quantityFactor: number }>()
+    uniqueAssetIdsInTasks.forEach((assetId, idx) => {
+      const data = productCycleQueries[idx]?.data
+      if (!data) return
+      for (const c of data) {
+        map.set(`${assetId}:${c.productId}`, {
+          cycleTimeSec: c.cycleTimeSec,
+          quantityFactor: c.quantityFactor ?? 1,
+        })
+      }
+    })
+    return map
+  }, [uniqueAssetIdsInTasks, productCycleQueries])
+
+  const { data: editDialogProductCycles = [] } = useProductCycles(
+    editDialogOpen && editFormData.equipmentId ? editFormData.equipmentId : undefined
+  )
+
+  const editCycleInfo = useMemo(() => {
+    if (!editFormData.productId) return { cycleTimeSec: 0, quantityFactor: 1 }
+    const c = editDialogProductCycles.find((x) => x.productId === editFormData.productId)
+    return {
+      cycleTimeSec: Number(c?.cycleTimeSec || 0),
+      quantityFactor: c?.quantityFactor ?? 1,
+    }
+  }, [editFormData.productId, editDialogProductCycles])
+
   const equipment = useMemo(
     () => assets.map((asset) => ({ id: asset.id, code: asset.code, name: asset.name })),
     [assets]
@@ -178,11 +220,20 @@ export default function ProductionAssignmentPage() {
     setSelectedTaskIds((prev) => prev.filter((id) => tasks.some((task) => task.id === id)))
   }, [tasks])
 
-  const selectedCycleTimeSec = useMemo(() => {
-    if (!formData.productId) return 0
+  const selectedCycleForForm = useMemo(() => {
+    if (!formData.productId) return { cycleTimeSec: 0, quantityFactor: null }
     const cycle = productCycles.find((item) => item.productId === formData.productId)
-    return cycle?.cycleTimeSec || 0
+    return {
+      cycleTimeSec: Number(cycle?.cycleTimeSec || 0),
+      quantityFactor:
+        cycle?.quantityFactor !== undefined && cycle?.quantityFactor !== null
+          ? Number(cycle.quantityFactor)
+          : null,
+    }
   }, [formData.productId, productCycles])
+
+  const selectedCycleTimeSec = selectedCycleForForm.cycleTimeSec
+  const selectedQuantityFactor = selectedCycleForForm.quantityFactor
 
   const totalStandardSeconds = useMemo(() => {
     const qty = Number(formData.targetQuantity)
@@ -264,26 +315,33 @@ export default function ProductionAssignmentPage() {
       "MÃ SẢN PHẨM",
       "CÔNG ĐOẠN",
       "SẢN LƯỢNG",
+      "THỜI GIAN TIÊU CHUẨN (GIÂY)",
+      "HỆ SỐ SẢN LƯỢNG",
       "NGÀY BẮT ĐẦU",
       "NGÀY KẾT THÚC",
       "TRẠNG THÁI",
     ]
 
-    const rows = tasks.map((item, index) => [
-      index + 1,
-      item.jobId,
-      item.equipmentName,
-      item.productCode,
-      item.process,
-      item.targetQuantity,
-      item.startDate,
-      item.endDate,
-      item.status === "in-progress"
-        ? "Đang thực hiện"
-        : item.status === "completed"
-        ? "Hoàn thành"
-        : "Chờ thực hiện",
-    ])
+    const rows = tasks.map((item, index) => {
+      const cycle = cycleInfoByEquipmentProduct.get(`${item.equipmentId}:${item.productId}`)
+      return [
+        index + 1,
+        item.jobId,
+        item.equipmentName,
+        item.productCode,
+        item.process,
+        item.targetQuantity,
+        cycle && cycle.cycleTimeSec > 0 ? cycle.cycleTimeSec : "",
+        cycle ? cycle.quantityFactor : "",
+        item.startDate,
+        item.endDate,
+        item.status === "in-progress"
+          ? "Đang thực hiện"
+          : item.status === "completed"
+          ? "Hoàn thành"
+          : "Chờ thực hiện",
+      ]
+    })
 
     const csvContent = [headers.join(","), ...rows.map((row) => row.map((cell) => `"${cell}"`).join(","))].join("\n")
 
@@ -353,7 +411,7 @@ export default function ProductionAssignmentPage() {
 
         {/* Form */}
         <div className="bg-card rounded-lg border p-6">
-          <div className="grid grid-cols-5 gap-4 mb-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-4">
             <div>
               <Label className="text-sm font-medium">Mã nhiệm vụ sản xuất</Label>
               <Input
@@ -446,6 +504,27 @@ export default function ProductionAssignmentPage() {
                 value={formData.targetQuantity}
                 onChange={(e) => setFormData({ ...formData, targetQuantity: e.target.value })}
                 className="mt-1.5"
+              />
+            </div>
+            <div>
+              <Label className="text-sm font-medium">
+                Thời gian tiêu chuẩn (Giây)
+              </Label>
+              <Input
+                type="text"
+                readOnly
+                value={selectedCycleTimeSec > 0 ? String(selectedCycleTimeSec) : "—"}
+                className="mt-1.5 bg-muted"
+              />
+
+            </div>
+            <div>
+              <Label className="text-sm font-medium">Hệ số sản lượng</Label>
+              <Input
+                type="text"
+                readOnly
+                value={selectedQuantityFactor !== null ? String(selectedQuantityFactor) : "—"}
+                className="mt-1.5 bg-muted"
               />
             </div>
           </div>
@@ -663,6 +742,8 @@ export default function ProductionAssignmentPage() {
                   <TableHead>MÃ SẢN PHẨM</TableHead>
                   <TableHead>CÔNG ĐOẠN</TableHead>
                   <TableHead>SẢN LƯỢNG</TableHead>
+                  <TableHead>THỜI GIAN TIÊU CHUẨN (GIÂY)</TableHead>
+                  <TableHead>HỆ SỐ SẢN LƯỢNG</TableHead>
                   <TableHead>NGÀY BẮT ĐẦU</TableHead>
                   <TableHead>NGÀY KẾT THÚC</TableHead>
                   <TableHead>TRẠNG THÁI</TableHead>
@@ -670,7 +751,11 @@ export default function ProductionAssignmentPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {tasks.map((item, index) => (
+                {tasks.map((item, index) => {
+                  const taskCycle = cycleInfoByEquipmentProduct.get(
+                    `${item.equipmentId}:${item.productId}`
+                  )
+                  return (
                   <TableRow key={item.id}>
                     <TableCell>
                       <Checkbox
@@ -689,6 +774,12 @@ export default function ProductionAssignmentPage() {
                     <TableCell>{item.process}</TableCell>
                     <TableCell className="font-medium">
                       {item.targetQuantity.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground tabular-nums">
+                      {taskCycle && taskCycle.cycleTimeSec > 0 ? taskCycle.cycleTimeSec : "—"}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground tabular-nums">
+                      {taskCycle ? taskCycle.quantityFactor : "—"}
                     </TableCell>
                     <TableCell>{item.startDate}</TableCell>
                     <TableCell>{item.endDate}</TableCell>
@@ -738,7 +829,8 @@ export default function ProductionAssignmentPage() {
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}
+                  )
+                })}
               </TableBody>
             </Table>
           )}
@@ -746,7 +838,11 @@ export default function ProductionAssignmentPage() {
           {/* Grid View */}
           {viewMode === "grid" && (
             <div className="grid grid-cols-4 gap-4 p-4">
-              {tasks.map((item) => (
+              {tasks.map((item) => {
+                const taskCycle = cycleInfoByEquipmentProduct.get(
+                  `${item.equipmentId}:${item.productId}`
+                )
+                return (
                 <div key={item.id} className="border rounded-lg p-4 space-y-3">
                   <div className="flex items-start justify-between">
                     <div>
@@ -799,6 +895,20 @@ export default function ProductionAssignmentPage() {
                       <div className="text-xs text-muted-foreground mb-1">CÔNG ĐOẠN</div>
                       <div className="font-medium">{item.process}</div>
                     </div>
+                    <div>
+                      <div className="text-xs text-muted-foreground mb-1">
+                        THỜI GIAN TIÊU CHUẨN (GIÂY)
+                      </div>
+                      <div className="font-medium tabular-nums">
+                        {taskCycle && taskCycle.cycleTimeSec > 0 ? taskCycle.cycleTimeSec : "—"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-muted-foreground mb-1">HỆ SỐ SẢN LƯỢNG</div>
+                      <div className="font-medium tabular-nums">
+                        {taskCycle ? taskCycle.quantityFactor : "—"}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 text-sm border-t pt-3">
@@ -837,14 +947,19 @@ export default function ProductionAssignmentPage() {
                     </Button>
                   </div>
                 </div>
-              ))}
+                )
+              })}
             </div>
           )}
 
           {/* Horizontal View */}
           {viewMode === "horizontal" && (
             <div className="space-y-2 p-4">
-              {tasks.map((item, index) => (
+              {tasks.map((item, index) => {
+                const taskCycle = cycleInfoByEquipmentProduct.get(
+                  `${item.equipmentId}:${item.productId}`
+                )
+                return (
                 <div
                   key={item.id}
                   className="border rounded-lg p-4 flex items-center justify-between hover:bg-muted/50 transition-colors"
@@ -875,6 +990,18 @@ export default function ProductionAssignmentPage() {
                       <div className="text-xs text-muted-foreground mb-1">SẢN LƯỢNG</div>
                       <div className="text-sm font-medium">
                         {item.targetQuantity.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="min-w-28">
+                      <div className="text-xs text-muted-foreground mb-1">TG CHUẨN (GIÂY)</div>
+                      <div className="text-sm tabular-nums">
+                        {taskCycle && taskCycle.cycleTimeSec > 0 ? taskCycle.cycleTimeSec : "—"}
+                      </div>
+                    </div>
+                    <div className="min-w-24">
+                      <div className="text-xs text-muted-foreground mb-1">HỆ SỐ SL</div>
+                      <div className="text-sm tabular-nums">
+                        {taskCycle ? taskCycle.quantityFactor : "—"}
                       </div>
                     </div>
                     <div className="min-w-40">
@@ -926,7 +1053,8 @@ export default function ProductionAssignmentPage() {
                     </Button>
                   </div>
                 </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
@@ -986,6 +1114,25 @@ export default function ProductionAssignmentPage() {
                     value={editFormData.process || ""}
                     onChange={(e) => setEditFormData({ ...editFormData, process: e.target.value })}
                     className="mt-1.5"
+                  />
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">
+                    Thời gian tiêu chuẩn (Giây){" "}
+                    <span className="text-muted-foreground font-normal">(chu kỳ chuẩn)</span>
+                  </Label>
+                  <Input
+                    readOnly
+                    value={editCycleInfo.cycleTimeSec > 0 ? String(editCycleInfo.cycleTimeSec) : "—"}
+                    className="mt-1.5 bg-muted"
+                  />
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Hệ số sản lượng</Label>
+                  <Input
+                    readOnly
+                    value={String(editCycleInfo.quantityFactor)}
+                    className="mt-1.5 bg-muted"
                   />
                 </div>
                 <div>

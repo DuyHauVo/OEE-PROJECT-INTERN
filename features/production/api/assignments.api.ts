@@ -39,6 +39,15 @@ export interface Assignment {
   status: 'DRAFT' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
 }
 
+export interface QueryAssignmentsParams {
+  search?: string
+  assetId?: string
+  productId?: string
+  status?: Assignment['status']
+  startDateFrom?: string
+  startDateTo?: string
+}
+
 export interface AssignmentConflictResult {
   assetId: string
   hasConflict: boolean
@@ -93,8 +102,16 @@ export const toProductionAssignment = (item: Assignment): ProductionAssignment =
 })
 
 export const assignmentsApi = {
-  getAll: async (): Promise<Assignment[]> => {
-    const res = await apiClient.get('/assignments')
+  getAll: async (params?: QueryAssignmentsParams): Promise<Assignment[]> => {
+    const res = await apiClient.get('/assignments', {
+      params:
+        params &&
+        Object.fromEntries(
+          Object.entries(params).filter(
+            ([, v]) => v !== undefined && v !== '',
+          ),
+        ),
+    })
     const result = res.data
     const items = Array.isArray(result) ? result : (result?.data ?? [])
     return items.map(normalizeAssignment)

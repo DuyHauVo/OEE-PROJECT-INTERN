@@ -78,7 +78,7 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
       },
       {
         key: '_targetPreview',
-        label: 'Sản lượng định mức (SP/giờ) — chỉ từ chu kỳ: max(1, round(3600 ÷ chu kỳ))',
+        label: 'Sản lượng định mức (SP/giờ)',
         type: 'readonly',
         computeDisplay: (d) => {
           const c = Number(d.cycleTimeSec)
@@ -267,7 +267,7 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
                       <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">MÃ SẢN PHẨM</th>
                       <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">TÊN SẢN PHẨM</th>
                       <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">CHU KỲ CHUẨN (GIÂY)</th>
-                      <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">HỆ SỐ IoT</th>
+                      <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">HỆ SỐ SẢN LƯỢNG</th>
                       <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">SẢN LƯỢNG ĐỊNH MỨC</th>
                       <th className="px-3 py-2 text-left text-[11px] text-muted-foreground">TRẠNG THÁI</th>
                       <th className="px-3 py-2 text-right text-[11px] text-muted-foreground">HÀNH ĐỘNG</th>

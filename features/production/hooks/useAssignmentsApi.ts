@@ -13,7 +13,7 @@ export const ASSIGNMENTS_QUERY_KEY = ['assignments'] as const
 export function useAssignmentsQuery() {
   return useQuery({
     queryKey: ASSIGNMENTS_QUERY_KEY,
-    queryFn: assignmentsApi.getAll,
+    queryFn: () => assignmentsApi.getAll(),
   })
 }
 

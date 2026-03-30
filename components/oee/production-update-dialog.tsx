@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { ArrowLeft, Pause, Play, Plus, Save, Square } from "lucide-react"
+import { useQuery } from "@tanstack/react-query"
+import { AlertTriangle, ArrowLeft, Pause, Play, Plus, Save, Square, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { OEEMetricsCard } from "./oee-metrics-card"
 import type { ProductionAssignment } from "@/lib/types"
+import { oeeTelemetryApi } from "@/features/oee-telemetry/api/oee-telemetry.api"
 
 type NgEntry = { id: string; time: string; quantity: number; reason: string }
 type StoppageEntry = { id: string; time: string; interval: string; reason: string }
@@ -22,6 +24,9 @@ type InitialDialogData = {
   ngEntries: NgEntry[]
   stoppageEntries: StoppageEntry[]
   logStatus?: "IN_PROGRESS" | "PAUSED" | "COMPLETED"
+  runTime?: number
+  idleTime?: number
+  stopTime?: number
 }
 
 export interface ProductionUpdateDialogPayload {
@@ -48,11 +53,22 @@ interface ProductionUpdateDialogProps {
 
 const iotStoppageIntervals = ["06:12 – 06:28", "07:45 – 07:52", "09:03 – 09:34"]
 
+const clampInt = (value: unknown, fallback = 0) => {
+  const n = typeof value === "number" ? value : parseInt(String(value ?? ""), 10)
+  if (!Number.isFinite(n)) return fallback
+  return Math.max(0, Math.trunc(n))
+}
+
 const formatTime = (seconds: number) => {
   const h = Math.floor(seconds / 3600)
   const m = Math.floor((seconds % 3600) / 60)
   const s = seconds % 60
   return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+}
+
+const calcProductionProgress = (cumulative: number, target: number) => {
+  if (!target || target <= 0) return 0
+  return Math.min(100, (cumulative / target) * 100)
 }
 
 export function ProductionUpdateDialog({
@@ -88,10 +104,15 @@ export function ProductionUpdateDialog({
   const [stoppageEntries, setStoppageEntries] = useState<StoppageEntry[]>([])
   const [ngEntryForm, setNgEntryForm] = useState({ quantity: "", reason: "" })
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isCumulativeDirty, setIsCumulativeDirty] = useState(false)
+  const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false)
+  const [completeForm, setCompleteForm] = useState({ actualQuantity: 0, ngQuantity: 0 })
 
   useEffect(() => {
     if (!open) return
     setRunningTime(0)
+    setIsCumulativeDirty(false)
+    setCompleteConfirmOpen(false)
     const shouldPause = initialData?.logStatus === "PAUSED"
     setIsRunning(!shouldPause)
     setIsPaused(shouldPause)
@@ -106,6 +127,10 @@ export function ProductionUpdateDialog({
     setNgEntries(initialData?.ngEntries ?? [])
     setStoppageEntries(initialData?.stoppageEntries ?? [])
     setNgEntryForm({ quantity: "", reason: "" })
+    setCompleteForm({
+      actualQuantity: initialData?.cumulativeQuantity ?? 0,
+      ngQuantity: initialData?.ngQuantity ?? 0,
+    })
   }, [open, selectedTask?.id, initialData])
 
   useEffect(() => {
@@ -114,15 +139,35 @@ export function ProductionUpdateDialog({
     return () => clearInterval(interval)
   }, [isRunning, isPaused])
 
+  const operationQuery = useQuery({
+    queryKey: ["oee-telemetry", "machine-operation", selectedTask?.id],
+    enabled: Boolean(open && selectedTask?.id && !readOnly && initialData?.logStatus !== "COMPLETED"),
+    queryFn: () =>
+      oeeTelemetryApi.getMachineOperationByAssignment(selectedTask!.id),
+    refetchInterval: open ? 10_000 : false,
+  })
+
+  const op = operationQuery.data
+
   const currentWaitTime = useMemo(() => {
     if (!isPaused || pauseStartTime === null) return totalWaitTime
     const currentPauseTime = Math.floor((Date.now() - pauseStartTime) / 1000)
     return totalWaitTime + currentPauseTime
   }, [isPaused, pauseStartTime, totalWaitTime])
 
+  const waitSeconds = readOnly
+    ? (initialData?.idleTime ?? 0)
+    : (op?.idleTime ?? currentWaitTime)
+  const runSeconds = readOnly
+    ? (initialData?.runTime ?? 0)
+    : (op?.runTime ?? runningTime)
+  const stopSeconds = readOnly
+    ? (initialData?.stopTime ?? 0)
+    : (op?.stopTime ?? 0)
+
   const oeeMetrics = useMemo(() => {
-    const availabilityBase = Math.max(1, runningTime + currentWaitTime)
-    const availability = (runningTime / availabilityBase) * 100
+    const availabilityBase = Math.max(1, runSeconds + waitSeconds)
+    const availability = (runSeconds / availabilityBase) * 100
     const performance =
       selectedTask?.targetQuantity && selectedTask.targetQuantity > 0
         ? Math.min(100, (updateForm.cumulativeQuantity / selectedTask.targetQuantity) * 100)
@@ -133,7 +178,26 @@ export function ProductionUpdateDialog({
         : 100
     const oee = (availability / 100) * (performance / 100) * (quality / 100) * 100
     return { availability, performance, quality, oee }
-  }, [runningTime, currentWaitTime, updateForm.cumulativeQuantity, updateForm.ngQuantity, selectedTask?.targetQuantity])
+  }, [runSeconds, waitSeconds, updateForm.cumulativeQuantity, updateForm.ngQuantity, selectedTask?.targetQuantity])
+
+  const differenceQuantity = useMemo(
+    () => Math.max(0, (selectedTask?.targetQuantity || 0) - (updateForm.cumulativeQuantity || 0)),
+    [selectedTask?.targetQuantity, updateForm.cumulativeQuantity],
+  )
+
+  const progressPercent = useMemo(
+    () => calcProductionProgress(updateForm.cumulativeQuantity || 0, selectedTask?.targetQuantity || 0),
+    [updateForm.cumulativeQuantity, selectedTask?.targetQuantity],
+  )
+
+  const machineRealtimeStatusLabel = useMemo(() => {
+    const status = op?.machineStatus
+    if (!status) return isPaused ? "Tạm dừng" : "—"
+    if (status === "Run") return "Đang chạy"
+    if (status === "Idle") return "Chờ"
+    if (status === "Stop") return "Dừng"
+    return "Offline"
+  }, [op?.machineStatus, isPaused])
 
   const payload = useMemo(
     () => ({
@@ -207,6 +271,41 @@ export function ProductionUpdateDialog({
     setUpdateForm((f) => ({ ...f, stoppageInterval: "", stoppageReason: "" }))
   }
 
+  const handleCumulativeChange = (raw: string) => {
+    if (readOnly) return
+    const next = clampInt(raw, 0)
+    if (next < (updateForm.ngQuantity || 0)) {
+      toast.error("Sản lượng cộng dồn không được nhỏ hơn tổng SL NG")
+      return
+    }
+    setIsCumulativeDirty(true)
+    setUpdateForm((f) => ({ ...f, cumulativeQuantity: next }))
+  }
+
+  useEffect(() => {
+    if (!open) return
+    if (readOnly) return
+    if (isCumulativeDirty) return
+    const next = clampInt(op?.cumulativeQuantity, 0)
+    if (next < (updateForm.ngQuantity || 0)) return
+    setUpdateForm((f) => (f.cumulativeQuantity === next ? f : { ...f, cumulativeQuantity: next }))
+  }, [open, readOnly, isCumulativeDirty, op?.cumulativeQuantity, updateForm.ngQuantity])
+
+  const handleRemoveNgEntry = (entryId: string) => {
+    if (readOnly) return
+    setNgEntries((prev) => {
+      const entry = prev.find((e) => e.id === entryId)
+      if (!entry) return prev
+      setUpdateForm((f) => ({ ...f, ngQuantity: Math.max(0, (f.ngQuantity || 0) - (entry.quantity || 0)) }))
+      return prev.filter((e) => e.id !== entryId)
+    })
+  }
+
+  const handleRemoveStoppageEntry = (entryId: string) => {
+    if (readOnly) return
+    setStoppageEntries((prev) => prev.filter((e) => e.id !== entryId))
+  }
+
   const handleSaveClick = async () => {
     if (readOnly) return
     try {
@@ -222,6 +321,37 @@ export function ProductionUpdateDialog({
     try {
       setIsSubmitting(true)
       await onComplete(payload)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const openCompleteConfirm = () => {
+    if (readOnly) return
+    setCompleteForm({
+      actualQuantity: updateForm.cumulativeQuantity,
+      ngQuantity: updateForm.ngQuantity,
+    })
+    setCompleteConfirmOpen(true)
+  }
+
+  const confirmComplete = async () => {
+    if (readOnly) return
+    const actualQuantity = clampInt(completeForm.actualQuantity, 0)
+    const ngQuantity = clampInt(completeForm.ngQuantity, 0)
+    if (ngQuantity >= actualQuantity) {
+      toast.error("Số NG phải nhỏ hơn sản lượng thực tế")
+      return
+    }
+    setUpdateForm((f) => ({ ...f, cumulativeQuantity: actualQuantity, ngQuantity }))
+    try {
+      setIsSubmitting(true)
+      await onComplete({
+        ...payload,
+        cumulativeQuantity: actualQuantity,
+        ngQuantity,
+      })
+      setCompleteConfirmOpen(false)
     } finally {
       setIsSubmitting(false)
     }
@@ -255,7 +385,7 @@ export function ProductionUpdateDialog({
               <span className={cn("w-2 h-2 rounded-full", isPaused ? "bg-amber-500" : "bg-green-500 animate-pulse")} />
               {isPaused ? "Tạm dừng" : "Đang gia công"}
             </Badge>
-            <Badge variant="outline" className="font-mono">{formatTime(runningTime)}</Badge>
+            <Badge variant="outline" className="font-mono">{formatTime(runSeconds)}</Badge>
           </div>
 
           <div className="grid grid-cols-4 gap-4">
@@ -266,10 +396,41 @@ export function ProductionUpdateDialog({
           </div>
 
           <div className="grid grid-cols-4 gap-4">
-            <div><Label className="text-xs text-slate-500">Sản lượng cộng dồn</Label><Input type="number" value={updateForm.cumulativeQuantity} onChange={(e) => setUpdateForm((f) => ({ ...f, cumulativeQuantity: parseInt(e.target.value) || 0 }))} className="mt-1" readOnly={readOnly} /></div>
-            <div><Label className="text-xs text-slate-500">SL chênh lệch</Label><Input readOnly className="mt-1 bg-slate-100" value={(selectedTask.targetQuantity || 0) - updateForm.cumulativeQuantity} /></div>
-            <div><Label className="text-xs text-slate-500">TG chờ</Label><div className="mt-1 text-center py-2 rounded-md font-mono font-bold border bg-amber-100 text-amber-700 border-amber-300">{formatTime(currentWaitTime)}</div></div>
-            <div><Label className="text-xs text-slate-500">Tổng TG chạy</Label><div className="mt-1 bg-green-600 text-white text-center py-2 rounded-md font-mono font-bold">{formatTime(runningTime)}</div></div>
+            <div><Label className="text-xs text-slate-500">Sản lượng cộng dồn</Label><Input type="number" value={updateForm.cumulativeQuantity} onChange={(e) => handleCumulativeChange(e.target.value)} className="mt-1" readOnly={readOnly} /></div>
+            <div><Label className="text-xs text-slate-500">SL chênh lệch</Label><Input readOnly className="mt-1 bg-slate-100" value={differenceQuantity} /></div>
+            <div><Label className="text-xs text-slate-500">TG chờ</Label><div className="mt-1 text-center py-2 rounded-md font-mono font-bold border bg-amber-100 text-amber-700 border-amber-300">{formatTime(waitSeconds)}</div></div>
+            <div><Label className="text-xs text-slate-500">Tổng TG chạy</Label><div className="mt-1 bg-green-600 text-white text-center py-2 rounded-md font-mono font-bold">{formatTime(runSeconds)}</div></div>
+          </div>
+
+          <div className="grid grid-cols-4 gap-4">
+            <div>
+              <Label className="text-xs text-slate-500">Tổng SL NG</Label>
+              <Input readOnly className="mt-1 bg-slate-100 font-semibold text-slate-900" value={updateForm.ngQuantity} />
+            </div>
+            <div>
+              <Label className="text-xs text-slate-500">Tiến độ sản xuất</Label>
+              <div className="mt-1 px-3 py-2 rounded-md border bg-slate-50">
+                <div className="flex items-center justify-between text-xs text-slate-600 mb-1">
+                  <span>{progressPercent.toFixed(1)}%</span>
+                  <span className="font-mono">{updateForm.cumulativeQuantity}/{selectedTask.targetQuantity}</span>
+                </div>
+                <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                  <div className="h-full bg-blue-500" style={{ width: `${progressPercent}%` }} />
+                </div>
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs text-slate-500">Trạng thái máy (realtime)</Label>
+              <div className={cn("mt-1 text-center py-2 rounded-md font-semibold border", isPaused ? "bg-amber-50 text-amber-700 border-amber-300" : "bg-green-50 text-green-700 border-green-300")}>
+                {machineRealtimeStatusLabel}
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs text-slate-500">Tổng thời gian lỗi</Label>
+              <div className="mt-1 text-center py-2 rounded-md font-mono font-bold border bg-rose-50 text-rose-700 border-rose-300">
+                {formatTime(readOnly ? stopSeconds : (op?.stopTime ?? 0))}
+              </div>
+            </div>
           </div>
 
           <div className="grid grid-cols-4 gap-4">
@@ -282,10 +443,6 @@ export function ProductionUpdateDialog({
           <div className="grid grid-cols-2 gap-6">
             <Card className="p-4">
               <h3 className="font-semibold text-center mb-4">Cập nhật NG</h3>
-              <div className="grid grid-cols-2 gap-4 mb-4">
-                <div><Label className="text-xs">Số lượng NG</Label><Input type="number" value={updateForm.ngQuantity} readOnly className="mt-1 bg-slate-100 font-semibold text-slate-900" /></div>
-                <div><Label className="text-xs">Tỉ lệ NG (%)</Label><Input value={updateForm.cumulativeQuantity > 0 ? ((updateForm.ngQuantity / updateForm.cumulativeQuantity) * 100).toFixed(1) : "0.0"} readOnly className="mt-1 bg-slate-100 font-semibold text-slate-900" /></div>
-              </div>
               <div className="grid grid-cols-2 gap-4 mb-4">
                 <div><Label className="text-xs">Số lượng NG</Label><Input type="number" placeholder="Nhập số lượng" value={ngEntryForm.quantity} onChange={(e) => setNgEntryForm((f) => ({ ...f, quantity: e.target.value }))} className="mt-1" readOnly={readOnly} /></div>
                 <div>
@@ -301,7 +458,15 @@ export function ProductionUpdateDialog({
                 </div>
               </div>
               <div className="flex justify-end mb-4">
-                <Button variant="outline" size="sm" className="gap-1" onClick={handleAddNgEntry} disabled={readOnly}><Plus className="h-4 w-4" />Thêm mới</Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1"
+                  onClick={handleAddNgEntry}
+                  disabled={readOnly || !ngEntryForm.quantity || !ngEntryForm.reason}
+                >
+                  <Plus className="h-4 w-4" />Thêm mới
+                </Button>
               </div>
               <div className="border rounded-lg overflow-hidden">
                 <table className="w-full text-xs">
@@ -311,12 +476,13 @@ export function ProductionUpdateDialog({
                       <th className="px-3 py-2 text-left">Thời gian</th>
                       <th className="px-3 py-2 text-left">Số lượng</th>
                       <th className="px-3 py-2 text-left">Nguyên nhân</th>
+                      <th className="px-3 py-2 text-right"></th>
                     </tr>
                   </thead>
                   <tbody>
                     {ngEntries.length === 0 && (
                       <tr>
-                        <td colSpan={4} className="px-3 py-4 text-center text-slate-400">Chưa có dữ liệu</td>
+                        <td colSpan={5} className="px-3 py-4 text-center text-slate-400">Chưa có dữ liệu</td>
                       </tr>
                     )}
                     {ngEntries.map((entry, idx) => (
@@ -325,6 +491,18 @@ export function ProductionUpdateDialog({
                         <td className="px-3 py-2">{entry.time}</td>
                         <td className="px-3 py-2">{entry.quantity}</td>
                         <td className="px-3 py-2">{entry.reason}</td>
+                        <td className="px-3 py-2 text-right">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => handleRemoveNgEntry(entry.id)}
+                            disabled={readOnly}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -338,10 +516,20 @@ export function ProductionUpdateDialog({
                 <div>
                   <Label className="text-xs">Khoảng dừng (IoT)</Label>
                   {isHydrated ? (
-                    <Select value={updateForm.stoppageInterval} onValueChange={(value) => setUpdateForm((f) => ({ ...f, stoppageInterval: value }))} disabled={readOnly}>
-                      <SelectTrigger className="mt-1"><SelectValue placeholder="-- Chọn khoảng dừng --" /></SelectTrigger>
-                      <SelectContent>{iotStoppageIntervals.map((it) => <SelectItem key={it} value={it}>{it}</SelectItem>)}</SelectContent>
-                    </Select>
+                    <div className="mt-1 space-y-1">
+                      <Input
+                        placeholder="VD: 07:45 – 07:52"
+                        value={updateForm.stoppageInterval}
+                        onChange={(e) => setUpdateForm((f) => ({ ...f, stoppageInterval: e.target.value }))}
+                        readOnly={readOnly}
+                        list="iot-stoppage-intervals"
+                      />
+                      <datalist id="iot-stoppage-intervals">
+                        {iotStoppageIntervals.map((it) => (
+                          <option key={it} value={it} />
+                        ))}
+                      </datalist>
+                    </div>
                   ) : (
                     <Input className="mt-1" placeholder="-- Chọn khoảng dừng --" readOnly />
                   )}
@@ -359,7 +547,15 @@ export function ProductionUpdateDialog({
                 </div>
               </div>
               <div className="flex justify-end mb-4">
-                <Button variant="outline" size="sm" className="gap-1" onClick={handleAddStoppageEntry} disabled={readOnly}><Plus className="h-4 w-4" />Thêm mới</Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1"
+                  onClick={handleAddStoppageEntry}
+                  disabled={readOnly || !updateForm.stoppageInterval || !updateForm.stoppageReason}
+                >
+                  <Plus className="h-4 w-4" />Thêm mới
+                </Button>
               </div>
               <div className="border rounded-lg overflow-hidden">
                 <table className="w-full text-xs">
@@ -369,12 +565,13 @@ export function ProductionUpdateDialog({
                       <th className="px-3 py-2 text-left">Thời gian khai báo</th>
                       <th className="px-3 py-2 text-left">Khoảng dừng</th>
                       <th className="px-3 py-2 text-left">Nguyên nhân</th>
+                      <th className="px-3 py-2 text-right"></th>
                     </tr>
                   </thead>
                   <tbody>
                     {stoppageEntries.length === 0 && (
                       <tr>
-                        <td colSpan={4} className="px-3 py-4 text-center text-slate-400">Chưa có dữ liệu</td>
+                        <td colSpan={5} className="px-3 py-4 text-center text-slate-400">Chưa có dữ liệu</td>
                       </tr>
                     )}
                     {stoppageEntries.map((entry, idx) => (
@@ -383,6 +580,18 @@ export function ProductionUpdateDialog({
                         <td className="px-3 py-2">{entry.time}</td>
                         <td className="px-3 py-2">{entry.interval}</td>
                         <td className="px-3 py-2">{entry.reason}</td>
+                        <td className="px-3 py-2 text-right">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => handleRemoveStoppageEntry(entry.id)}
+                            disabled={readOnly}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -397,6 +606,18 @@ export function ProductionUpdateDialog({
                 {isPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
                 {isPaused ? "Tiếp tục" : "Tạm dừng"}
               </Button>
+              {!readOnly && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="gap-2 border-red-200 bg-red-50 text-red-700 hover:bg-red-100 hover:text-red-800"
+                  onClick={() => {}}
+                  disabled={isSubmitting}
+                >
+                  <AlertTriangle className="h-4 w-4" />
+                  Gọi sự cố
+                </Button>
+              )}
             </div>
             {!readOnly ? (
               <div className="flex gap-2">
@@ -404,7 +625,7 @@ export function ProductionUpdateDialog({
                   <Save className="h-4 w-4" />
                   Lưu cập nhật
                 </Button>
-                <Button className="bg-green-600 hover:bg-green-700 text-white gap-2" onClick={handleCompleteClick} disabled={isSubmitting}>
+                <Button className="bg-green-600 hover:bg-green-700 text-white gap-2" onClick={openCompleteConfirm} disabled={isSubmitting}>
                   <Square className="h-4 w-4" />
                   Hoàn thành
                 </Button>
@@ -415,6 +636,85 @@ export function ProductionUpdateDialog({
               </Badge>
             )}
           </div>
+
+          <Dialog open={completeConfirmOpen} onOpenChange={setCompleteConfirmOpen}>
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Xác nhận hoàn thành</DialogTitle>
+                <DialogDescription>
+                  Kiểm tra lại số liệu trước khi kết thúc nhiệm vụ.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs text-slate-500">Mã nhiệm vụ</Label>
+                    <Input value={selectedTask.jobId} readOnly className="mt-1 bg-slate-100" />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-slate-500">Thiết bị</Label>
+                    <Input value={selectedTask.equipmentName} readOnly className="mt-1 bg-slate-100" />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs text-slate-600">Sản lượng thực tế</Label>
+                    <Input
+                      type="number"
+                      className="mt-1"
+                      value={completeForm.actualQuantity}
+                      onChange={(e) =>
+                        setCompleteForm((s) => ({
+                          ...s,
+                          actualQuantity: clampInt(e.target.value, 0),
+                        }))
+                      }
+                      readOnly={isSubmitting}
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-slate-600">Sản lượng NG</Label>
+                    <Input
+                      type="number"
+                      className="mt-1"
+                      value={completeForm.ngQuantity}
+                      onChange={(e) =>
+                        setCompleteForm((s) => ({
+                          ...s,
+                          ngQuantity: clampInt(e.target.value, 0),
+                        }))
+                      }
+                      readOnly={isSubmitting}
+                    />
+                    <p className="text-xs text-slate-500 mt-1">
+                      Ràng buộc: NG &lt; sản lượng thực tế
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setCompleteConfirmOpen(false)}
+                    disabled={isSubmitting}
+                  >
+                    Hủy
+                  </Button>
+                  <Button
+                    type="button"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                    onClick={confirmComplete}
+                    disabled={isSubmitting}
+                  >
+                    Xác nhận kết thúc
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
         </div>
       </DialogContent>
     </Dialog>

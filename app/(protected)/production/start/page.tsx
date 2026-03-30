@@ -2,7 +2,14 @@
 
 import { useState, useMemo, useEffect } from "react"
 import { useRouter } from "next/navigation"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { format } from "date-fns"
 import { useAssignments } from "@/hooks/use-assignments"
+import {
+  assignmentsApi,
+  toProductionAssignment,
+} from "@/features/production/api/assignments.api"
+import { ASSIGNMENTS_QUERY_KEY } from "@/features/production/hooks/useAssignmentsApi"
 import { useProductionStore } from "@/features/production/store/production.store"
 import { TaskDetailModal } from "@/components/oee/task-detail-modal"
 import { StartSuccessDialog } from "@/components/oee/start-success-dialog"
@@ -35,7 +42,7 @@ import { useStoppageReasons } from "@/features/stoppage-reasons/hooks/useStoppag
 import { filterStoppageReasonsForAsset } from "@/features/stoppage-reasons/utils/stoppage-reason-filters"
 import { useNgReasons } from "@/features/ng-reasons/hooks/useNgReasons"
 import { filterNgReasonsForProduct } from "@/features/ng-reasons/utils/ng-reason-filters"
-import { RotateCcw, Play, Eye, CheckCircle, List, Grid3x3, X, AlertTriangle, PartyPopper, Pencil, Pause, AlertCircle, Square, ArrowLeft, Save, Plus } from "lucide-react"
+import { RotateCcw, Play, CheckCircle, List, Grid3x3, X, AlertTriangle, PartyPopper, Pencil, Pause, AlertCircle, Square, ArrowLeft, Save, Plus } from "lucide-react"
 
 type Task = ProductionAssignment
 
@@ -49,16 +56,34 @@ const formatTime = (seconds: number) => {
 
 export default function TaskSelectionPage() {
   const router = useRouter()
-  const { tasks: contextTasks, updateTask, updateProductionData } = useAssignments()
+  const queryClient = useQueryClient()
+  const { updateTask, updateProductionData } = useAssignments()
   const productionStore = useProductionStore()
   const { data: equipment = [] } = useAssets()
   const { data: stoppageReasons = [] } = useStoppageReasons()
   const { data: ngReasons = [] } = useNgReasons()
-  const [tasks, setTasks] = useState(contextTasks)
+
+  const [dateFrom, setDateFrom] = useState(() => format(new Date(), "yyyy-MM-dd"))
+  const [dateTo, setDateTo] = useState(() => format(new Date(), "yyyy-MM-dd"))
+
+  const { data: assignmentsAssigned = [], isLoading: assignmentsLoading } = useQuery({
+    queryKey: ["assignments", "production-start", dateFrom, dateTo],
+    queryFn: () =>
+      assignmentsApi.getAll({
+        status: "ASSIGNED",
+        startDateFrom: dateFrom,
+        startDateTo: dateTo,
+      }),
+  })
+
+  const tasks = useMemo(
+    () => assignmentsAssigned.map(toProductionAssignment),
+    [assignmentsAssigned],
+  )
+
   const [equipmentFilter, setEquipmentFilter] = useState("all")
   const [processFilter, setProcessFilter] = useState("all")
   const [taskCodeFilter, setTaskCodeFilter] = useState("")
-  const [statusFilter, setStatusFilter] = useState("all")
   const [viewMode, setViewMode] = useState<"list" | "grid">("list")
 
   // Dialog states
@@ -148,11 +173,6 @@ export default function TaskSelectionPage() {
     return () => clearInterval(interval)
   }, [isRunning, isPaused, pauseStartTime])
 
-  // Sync tasks from context
-  useEffect(() => {
-    setTasks(contextTasks)
-  }, [contextTasks])
-
   // Calculate OEE metrics
   useEffect(() => {
     if (!selectedTask) return
@@ -221,14 +241,13 @@ export default function TaskSelectionPage() {
   )
 
   const filteredTasks = useMemo(() => {
-    return tasks.filter(task => {
+    return tasks.filter((task) => {
       if (equipmentFilter !== "all" && task.equipmentId !== equipmentFilter) return false
       if (processFilter !== "all" && task.process !== processFilter) return false
       if (taskCodeFilter && !task.jobId.includes(taskCodeFilter.toUpperCase())) return false
-      if (statusFilter !== "all" && task.status !== statusFilter) return false
       return true
     })
-  }, [tasks, equipmentFilter, processFilter, taskCodeFilter, statusFilter])
+  }, [tasks, equipmentFilter, processFilter, taskCodeFilter])
 
   // Calculate progress
   const getProgress = (status: string, index: number) => {
@@ -262,11 +281,9 @@ export default function TaskSelectionPage() {
   // Confirm start production
   const confirmStartProduction = () => {
     if (!selectedTask) return
-    // Update task status to in-progress
     updateTask(selectedTask.id, { status: "in-progress" })
-    setTasks(prev => prev.map(t => 
-      t.id === selectedTask.id ? { ...t, status: "in-progress" as const } : t
-    ))
+    void queryClient.invalidateQueries({ queryKey: ASSIGNMENTS_QUERY_KEY })
+    void queryClient.invalidateQueries({ queryKey: ["assignments", "production-start"] })
     setSelectedTask({ ...selectedTask, status: "in-progress" })
     setStartDialogOpen(false)
     setSuccessDialogOpen(true)
@@ -491,39 +508,16 @@ export default function TaskSelectionPage() {
   }
 
   // Get action button
-  const getActionButton = (task: Task, index: number) => {
-    if (task.status === "completed") {
-      return (
-        <div className="flex items-center gap-2 text-green-600 border border-green-300 rounded-md px-3 py-1.5">
-          <CheckCircle className="h-4 w-4" />
-          <span className="text-xs font-medium">Hoàn thành</span>
-        </div>
-      )
-    }
-    if (task.status === "in-progress") {
-      return (
-        <Button 
-          size="sm" 
-          variant="outline" 
-          className="text-blue-600 border-blue-300 gap-1"
-          onClick={() => handleView(task)}
-        >
-          <Eye className="h-3 w-3" />
-          Xem
-        </Button>
-      )
-    }
-    return (
-      <Button 
-        size="sm" 
-        className="bg-blue-600 hover:bg-blue-700 text-white gap-1"
-        onClick={() => handleStart(task)}
-      >
-        <Play className="h-3 w-3" />
-        Bắt đầu
-      </Button>
-    )
-  }
+  const getActionButton = (task: Task) => (
+    <Button
+      size="sm"
+      className="bg-blue-600 hover:bg-blue-700 text-white gap-1"
+      onClick={() => handleStart(task)}
+    >
+      <Play className="h-3 w-3" />
+      Bắt đầu
+    </Button>
+  )
 
   const now = new Date()
   const currentShift = `Ca Sáng (06:00-14:00)`
@@ -543,7 +537,7 @@ export default function TaskSelectionPage() {
 
         {/* Filter Section */}
         <Card className="p-4">
-          <div className="grid grid-cols-5 gap-3 items-end">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 items-end">
             <div>
               <label className="text-xs font-semibold text-slate-600 uppercase">Mã Thiết Bị</label>
               <Select value={equipmentFilter} onValueChange={setEquipmentFilter}>
@@ -585,33 +579,47 @@ export default function TaskSelectionPage() {
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-600 uppercase">Trạng Thái</label>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="mt-1.5">
-                  <SelectValue placeholder="Tất cả" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả</SelectItem>
-                  <SelectItem value="pending">Chờ thực hiện</SelectItem>
-                  <SelectItem value="in-progress">Đang thực hiện</SelectItem>
-                  <SelectItem value="completed">Hoàn thành</SelectItem>
-                </SelectContent>
-              </Select>
+              <label className="text-xs font-semibold text-slate-600 uppercase">Từ ngày</label>
+              <Input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="mt-1.5"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-slate-600 uppercase">Đến ngày</label>
+              <Input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="mt-1.5"
+              />
             </div>
 
             <div className="flex gap-2">
-              <Button className="bg-blue-600 hover:bg-blue-700 text-white flex-1 gap-1">
+              <Button
+                type="button"
+                className="bg-blue-600 hover:bg-blue-700 text-white flex-1 gap-1"
+                onClick={() => {
+                  void queryClient.invalidateQueries({ queryKey: ["assignments", "production-start"] })
+                }}
+              >
                 <RotateCcw className="h-4 w-4" />
                 Lọc
               </Button>
               <Button 
                 variant="outline" 
                 className="gap-1"
+                type="button"
                 onClick={() => {
+                  const today = format(new Date(), "yyyy-MM-dd")
                   setEquipmentFilter("all")
                   setProcessFilter("all")
                   setTaskCodeFilter("")
-                  setStatusFilter("all")
+                  setDateFrom(today)
+                  setDateTo(today)
                 }}
               >
                 <RotateCcw className="h-4 w-4" />
@@ -664,7 +672,20 @@ export default function TaskSelectionPage() {
               </tr>
             </thead>
             <tbody>
-              {filteredTasks.map((task, index) => {
+              {assignmentsLoading ? (
+                <tr>
+                  <td colSpan={11} className="px-4 py-12 text-center text-slate-500">
+                    Đang tải danh sách...
+                  </td>
+                </tr>
+              ) : filteredTasks.length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="px-4 py-12 text-center text-slate-500">
+                    Không có lệnh sản xuất đã phân công trong khoảng thời gian đã chọn.
+                  </td>
+                </tr>
+              ) : (
+                filteredTasks.map((task, index) => {
                 const progress = getProgress(task.status, index)
                 const priority = getPriorityBadge(task.status, index)
                 return (
@@ -708,11 +729,12 @@ export default function TaskSelectionPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      {getActionButton(task, index)}
+                      {getActionButton(task)}
                     </td>
                   </tr>
                 )
-              })}
+              })
+              )}
             </tbody>
           </table>
         </Card>
@@ -721,7 +743,16 @@ export default function TaskSelectionPage() {
         {/* Task List - Grid View */}
         {viewMode === "grid" && (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-          {filteredTasks.map((task, index) => {
+          {assignmentsLoading ? (
+            <div className="col-span-full py-12 text-center text-slate-500">
+              Đang tải danh sách...
+            </div>
+          ) : filteredTasks.length === 0 ? (
+            <div className="col-span-full py-12 text-center text-slate-500">
+              Không có lệnh sản xuất đã phân công trong khoảng thời gian đã chọn.
+            </div>
+          ) : (
+          filteredTasks.map((task, index) => {
             const progress = getProgress(task.status, index)
             const priority = getPriorityBadge(task.status, index)
             return (
@@ -780,12 +811,13 @@ export default function TaskSelectionPage() {
 
                   {/* Action Button */}
                   <div className="pt-2 border-t">
-                    {getActionButton(task, index)}
+                    {getActionButton(task)}
                   </div>
                 </div>
               </Card>
             )
-          })}
+          })
+          )}
         </div>
         )}
     </div>

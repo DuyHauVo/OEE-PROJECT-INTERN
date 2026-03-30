@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback, useMemo } from "react"
+import { useState, useCallback, useEffect } from "react"
 import {
   useCreateWorkShiftMutation,
   useDeleteWorkShiftMutation,
@@ -41,6 +41,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import {
+  HH_MM_24,
+  normalizeHHmm24,
+  toHHmm24FromUnknown,
+} from "@/lib/time-utils"
 
 // ---- Helper ----
 function nextId() {
@@ -51,32 +56,31 @@ function emptyBreak(): BreakTime {
   return { id: nextId(), from: "", to: "" }
 }
 
-const HH_MM = /^\d{2}:\d{2}$/
-
 function shiftFormToDto(data: Omit<WorkShift, "id">): CreateWorkShiftDto {
   const breakTimes = data.breakTimes
-    .filter(
-      (b) =>
-        HH_MM.test(b.from.trim()) && HH_MM.test(b.to.trim()),
-    )
-    .map(({ from, to }) => ({ from: from.trim(), to: to.trim() }))
+    .map((b) => ({
+      from: normalizeHHmm24(b.from),
+      to: normalizeHHmm24(b.to),
+    }))
+    .filter((b) => HH_MM_24.test(b.from) && HH_MM_24.test(b.to))
+    .map(({ from, to }) => ({ from, to }))
   return {
     code: data.code.trim(),
     name: data.name.trim(),
-    startTime: data.startTime.trim(),
-    endTime: data.endTime.trim(),
+    startTime: normalizeHHmm24(data.startTime),
+    endTime: normalizeHHmm24(data.endTime),
     breakTimes,
     status: data.status === "inactive" ? "INACTIVE" : "ACTIVE",
   }
 }
 
-function suggestNextCode(shifts: WorkShift[]): string {
-  let max = 0
-  for (const s of shifts) {
-    const m = /^CA(\d+)$/i.exec(s.code.trim())
-    if (m) max = Math.max(max, parseInt(m[1], 10))
-  }
-  return `CA${String(max + 1).padStart(3, "0")}`
+const EMPTY_SHIFT_FORM: Omit<WorkShift, "id"> = {
+  code: "",
+  name: "",
+  startTime: "",
+  endTime: "",
+  breakTimes: [],
+  status: "active",
 }
 
 // ---- Custom Add/Edit Dialog ----
@@ -85,7 +89,6 @@ interface ShiftDialogProps {
   onOpenChange: (v: boolean) => void
   initial: WorkShift | null
   onSubmit: (data: Omit<WorkShift, "id">) => void | Promise<void>
-  nextCode: string
 }
 
 function ShiftDialog({
@@ -93,22 +96,32 @@ function ShiftDialog({
   onOpenChange,
   initial,
   onSubmit,
-  nextCode,
 }: ShiftDialogProps) {
   const isEditing = !!initial
 
-  const blank: Omit<WorkShift, "id"> = {
-    code: nextCode,
-    name: "",
-    startTime: "",
-    endTime: "",
-    breakTimes: [],
-    status: "active",
-  }
+  const [form, setForm] = useState<Omit<WorkShift, "id">>(EMPTY_SHIFT_FORM)
 
-  const [form, setForm] = useState<Omit<WorkShift, "id">>(
-    initial ? { ...initial } : blank
-  )
+  // Radix Dialog often does not call onOpenChange(true) when `open` is set from the parent,
+  // so we must sync form whenever the dialog opens or `initial` changes.
+  useEffect(() => {
+    if (!open) return
+    if (initial) {
+      setForm({
+        code: initial.code ?? "",
+        name: initial.name ?? "",
+        startTime: toHHmm24FromUnknown(initial.startTime),
+        endTime: toHHmm24FromUnknown(initial.endTime),
+        breakTimes: (initial.breakTimes ?? []).map((b) => ({
+          id: b.id || nextId(),
+          from: toHHmm24FromUnknown(b.from),
+          to: toHHmm24FromUnknown(b.to),
+        })),
+        status: initial.status === "inactive" ? "inactive" : "active",
+      })
+    } else {
+      setForm({ ...EMPTY_SHIFT_FORM })
+    }
+  }, [open, initial])
 
   const { isValid, error } = useBreakTimeValidation(
     form.startTime,
@@ -118,11 +131,28 @@ function ShiftDialog({
 
   // Reset when dialog opens
   const handleOpenChange = (v: boolean) => {
-    if (v) setForm(initial ? { ...initial } : blank)
     onOpenChange(v)
   }
 
-  const handleReset = () => setForm(initial ? { ...initial } : blank)
+  const handleReset = () => {
+    if (!open) return
+    if (initial) {
+      setForm({
+        code: initial.code ?? "",
+        name: initial.name ?? "",
+        startTime: toHHmm24FromUnknown(initial.startTime),
+        endTime: toHHmm24FromUnknown(initial.endTime),
+        breakTimes: (initial.breakTimes ?? []).map((b) => ({
+          id: b.id || nextId(),
+          from: toHHmm24FromUnknown(b.from),
+          to: toHHmm24FromUnknown(b.to),
+        })),
+        status: initial.status === "inactive" ? "inactive" : "active",
+      })
+    } else {
+      setForm({ ...EMPTY_SHIFT_FORM })
+    }
+  }
 
   const setField = <K extends keyof Omit<WorkShift, "id">>(
     key: K,
@@ -148,10 +178,12 @@ function ShiftDialog({
     }))
 
   const handleSubmit = async () => {
-    if (!form.code.trim() || !form.name.trim() || !form.startTime || !form.endTime)
-      return
+    if (!form.code.trim() || !form.name.trim()) return
+    const startTime = normalizeHHmm24(form.startTime)
+    const endTime = normalizeHHmm24(form.endTime)
+    if (!HH_MM_24.test(startTime) || !HH_MM_24.test(endTime)) return
     try {
-      await Promise.resolve(onSubmit(form))
+      await Promise.resolve(onSubmit({ ...form, startTime, endTime }))
       onOpenChange(false)
     } catch {
       // Mutations surface toast; keep dialog open
@@ -204,10 +236,13 @@ function ShiftDialog({
             </div>
           </div>
 
-          {/* Row 2: Shift working hours */}
+          {/* Row 2: Shift working hours — HH:mm 24h text (no AM/PM picker) */}
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-foreground">
               Thời gian ca làm việc
+            </p>
+            <p className="text-xs text-muted-foreground -mt-1">
+              Định dạng 24 giờ: HH:mm
             </p>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
@@ -215,10 +250,17 @@ function ShiftDialog({
                   Giờ bắt đầu <span className="text-destructive">*</span>
                 </Label>
                 <Input
-                  type="time"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="HH:mm"
                   value={form.startTime}
                   onChange={(e) => setField("startTime", e.target.value)}
-                  className="h-10"
+                  onBlur={() => {
+                    const n = normalizeHHmm24(form.startTime)
+                    if (n !== form.startTime) setField("startTime", n)
+                  }}
+                  className="h-10 font-mono tabular-nums"
                 />
               </div>
               <div className="space-y-1.5">
@@ -226,19 +268,29 @@ function ShiftDialog({
                   Giờ kết thúc <span className="text-destructive">*</span>
                 </Label>
                 <Input
-                  type="time"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="HH:mm"
                   value={form.endTime}
                   onChange={(e) => setField("endTime", e.target.value)}
-                  className="h-10"
+                  onBlur={() => {
+                    const n = normalizeHHmm24(form.endTime)
+                    if (n !== form.endTime) setField("endTime", n)
+                  }}
+                  className="h-10 font-mono tabular-nums"
                 />
               </div>
             </div>
           </div>
 
-          {/* Row 3: Break times within shift */}
+          {/* Row 3: Break times within shift — text HH:mm 24h (no AM/PM picker) */}
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-foreground">
               Thời gian nghỉ trong ca
+            </p>
+            <p className="text-xs text-muted-foreground -mt-1">
+              Định dạng 24 giờ: HH:mm
             </p>
             <div className="border rounded-lg p-3 space-y-2 bg-secondary/30">
               {form.breakTimes.length === 0 ? (
@@ -251,20 +303,34 @@ function ShiftDialog({
                     <div className="flex-1 space-y-1">
                       <Label className="text-xs text-muted-foreground">Từ giờ</Label>
                       <Input
-                        type="time"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder="HH:mm"
                         value={bt.from}
                         onChange={(e) => updateBreak(bt.id, "from", e.target.value)}
-                        className="h-9 bg-background"
+                        onBlur={() => {
+                          const n = normalizeHHmm24(bt.from)
+                          if (n !== bt.from) updateBreak(bt.id, "from", n)
+                        }}
+                        className="h-9 bg-background font-mono tabular-nums"
                       />
                     </div>
                     <span className="mt-5 text-muted-foreground/60 shrink-0">→</span>
                     <div className="flex-1 space-y-1">
                       <Label className="text-xs text-muted-foreground">Đến giờ</Label>
                       <Input
-                        type="time"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder="HH:mm"
                         value={bt.to}
                         onChange={(e) => updateBreak(bt.id, "to", e.target.value)}
-                        className="h-9 bg-background"
+                        onBlur={() => {
+                          const n = normalizeHHmm24(bt.to)
+                          if (n !== bt.to) updateBreak(bt.id, "to", n)
+                        }}
+                        className="h-9 bg-background font-mono tabular-nums"
                       />
                     </div>
                     <Button
@@ -415,8 +481,6 @@ export default function WorkShiftsPage() {
   const [editingItem, setEditingItem] = useState<WorkShift | null>(null)
   const [deletingItem, setDeletingItem] = useState<WorkShift | null>(null)
 
-  const nextCode = useMemo(() => suggestNextCode(shifts), [shifts])
-
   const handleAdd = () => {
     setEditingItem(null)
     setDialogOpen(true)
@@ -476,7 +540,6 @@ export default function WorkShiftsPage() {
         onOpenChange={setDialogOpen}
         initial={editingItem}
         onSubmit={handleSubmit}
-        nextCode={nextCode}
       />
 
       <DeleteDialog
