@@ -70,22 +70,22 @@ export function AreaTable({
                 aria-label="Chọn tất cả"
               />
             </TableHead>
-            <TableHead className="min-w-[120px] font-semibold text-xs text-muted-foreground uppercase tracking-wider">
-              Mã khu vực sản xuất
+            <TableHead className="font-semibold text-xs text-muted-foreground uppercase tracking-wider whitespace-nowrap">
+              Mã KVSX
             </TableHead>
-            <TableHead className="min-w-[140px] font-semibold text-xs text-muted-foreground uppercase tracking-wider">
+            <TableHead className="font-semibold text-xs text-muted-foreground uppercase tracking-wider whitespace-nowrap">
               Tên KVSX
             </TableHead>
-            <TableHead className="min-w-[200px] font-semibold text-xs text-muted-foreground uppercase tracking-wider">
-              Mô tả chi tiết
+            <TableHead className="font-semibold text-xs text-muted-foreground uppercase tracking-wider">
+              Mô tả
             </TableHead>
-            <TableHead className="min-w-[140px] max-w-[200px] font-semibold text-xs text-muted-foreground uppercase tracking-wider">
+            <TableHead className="font-semibold text-xs text-muted-foreground uppercase tracking-wider whitespace-nowrap">
               Tầng
             </TableHead>
-            <TableHead className="min-w-[140px] font-semibold text-xs text-muted-foreground uppercase tracking-wider">
-              Khu vực cha
+            <TableHead className="font-semibold text-xs text-muted-foreground uppercase tracking-wider whitespace-nowrap">
+              KV cha
             </TableHead>
-            <TableHead className="w-[100px] text-right font-semibold text-xs text-muted-foreground uppercase tracking-wider">
+            <TableHead className="w-[88px] text-right font-semibold text-xs text-muted-foreground uppercase tracking-wider">
               Hành động
             </TableHead>
           </TableRow>
@@ -117,14 +117,14 @@ export function AreaTable({
                       aria-label={`Chọn ${area.name}`}
                     />
                   </TableCell>
-                  <TableCell className="font-mono text-sm font-semibold text-violet-600">
+                  <TableCell className="font-mono text-sm font-semibold text-primary whitespace-nowrap">
                     {area.code}
                   </TableCell>
                   <TableCell className="font-medium text-sm">{area.name}</TableCell>
-                  <TableCell className="max-w-[320px] text-sm text-muted-foreground line-clamp-2">
+                  <TableCell className="text-sm text-muted-foreground line-clamp-2 max-w-[200px]">
                     {area.description || '—'}
                   </TableCell>
-                  <TableCell className="max-w-[200px]">
+                  <TableCell className="max-w-[160px]">
                     {lvl ? (
                       <Badge
                         variant="outline"
@@ -144,32 +144,24 @@ export function AreaTable({
                     {parentName(area.parentId)}
                   </TableCell>
                   <TableCell className="text-right">
-                    {(onEdit || onDelete) ? (
-                      <div className="flex justify-end gap-1">
-                        {onEdit && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-violet-600"
-                            onClick={() => onEdit(area)}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                        )}
-                        {onDelete && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-red-600"
-                            onClick={() => onDelete(area)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground text-xs">—</span>
-                    )}
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-muted-foreground hover:text-primary"
+                        onClick={() => onEdit(area)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-muted-foreground hover:text-red-600"
+                        onClick={() => onDelete(area)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               )

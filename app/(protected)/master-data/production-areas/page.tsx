@@ -326,7 +326,7 @@ export default function ProductionAreasPage() {
                       (crumb.id === null
                         ? selectedNode === null
                         : selectedNode === crumb.id) &&
-                        'font-medium text-violet-700',
+                        'font-medium text-primary',
                     )}
                   >
                     {crumb.label}
@@ -344,29 +344,25 @@ export default function ProductionAreasPage() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
-              {canViewMd && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-9"
-                  onClick={handleExportExcel}
-                >
-                  <FileDown className="mr-2 h-4 w-4" /> Xuất File
-                </Button>
-              )}
-              {canEdit && (
-                <Button
-                  size="sm"
-                  className="h-9 bg-violet-600 hover:bg-violet-700"
-                  onClick={() => {
-                    setQuickCreateFromLevelId(null)
-                    setEditingArea(null)
-                    setAreaDialogOpen(true)
-                  }}
-                >
-                  <Plus className="mr-2 h-4 w-4" /> Thêm mới
-                </Button>
-              )}
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9"
+                onClick={handleExportExcel}
+              >
+                <FileDown className="mr-2 h-4 w-4" /> Xuất File
+              </Button>
+              <Button
+                size="sm"
+                className="h-9 bg-primary hover:bg-primary/90 text-primary-foreground"
+                onClick={() => {
+                  setQuickCreateFromLevelId(null)
+                  setEditingArea(null)
+                  setAreaDialogOpen(true)
+                }}
+              >
+                <Plus className="mr-2 h-4 w-4" /> Thêm mới
+              </Button>
             </div>
           </div>
 
