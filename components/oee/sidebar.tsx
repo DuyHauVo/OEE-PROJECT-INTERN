@@ -134,7 +134,11 @@ const modules: NavModule[] = [
   },
 ]
 
-export function Sidebar() {
+interface SidebarProps {
+  className?: string
+}
+
+export function Sidebar({ className }: SidebarProps = {}) {
   const pathname = usePathname()
   const { hasPermission } = usePermissions()
   const [searchQuery, setSearchQuery] = useState("")
@@ -181,7 +185,7 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="w-64 bg-sidebar border-r border-sidebar-border flex flex-col h-screen sticky top-0">
+    <aside className={cn("bg-sidebar border-r border-sidebar-border flex flex-col h-screen sticky top-0 w-64", className)}>
       {/* Logo */}
       <div className="p-4 border-b border-sidebar-border">
         <Link href="/dashboard" className="flex items-center gap-3">
