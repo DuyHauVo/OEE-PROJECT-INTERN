@@ -13,19 +13,22 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 import {
@@ -33,222 +36,143 @@ import {
   Plus,
   Search,
   ChevronDown,
-  MoreHorizontal,
+  Key,
   Copy,
-  Eye,
-  EyeOff,
-  Pencil,
   Trash2,
   Check,
-  Info,
+  RefreshCw,
+  Loader2,
+  AlertCircle,
+  Wifi,
+  WifiOff,
 } from "lucide-react"
+import { useIotDevices, useCreateIotDevice, useDeleteIotDevice, useIotDeviceCredentials } from "@/features/iot/hooks/useIotDevices"
+import type { IotDevice } from "@/features/iot/api/iot.api"
+import { toast } from "sonner"
 
-// Types
-type GatewayStatus = "Running" | "Disconnected" | "Error"
-type Protocol = "MQTT" | "HTTP" | "CoAP"
+type DeviceStatus = "Connected" | "Disconnected"
 
-interface Gateway {
-  id: string
-  gatewayId: string
-  gatewayName: string
-  protocol: Protocol
-  tbDeviceId: string
-  credentialKey: string
-  linkedMachines: string[]
-  status: GatewayStatus
-  lastSeen: string
+/** Map `connected` boolean to a display status */
+function getDeviceStatus(device: IotDevice): DeviceStatus {
+  return device.connected ? "Connected" : "Disconnected"
 }
 
-// Mock data
-const initialGateways: Gateway[] = [
-  {
-    id: "1",
-    gatewayId: "GW-0041",
-    gatewayName: "Gateway-LineA-01",
-    protocol: "MQTT",
-    tbDeviceId: "tb-a9f2c1d4-e8...",
-    credentialKey: "aK9x2mPqL5nR8vBw",
-    linkedMachines: ["CNC-01", "CNC-02", "Laser-05"],
-    status: "Running",
-    lastSeen: "1 min ago",
-  },
-  {
-    id: "2",
-    gatewayId: "GW-0042",
-    gatewayName: "Gateway-LineB-02",
-    protocol: "MQTT",
-    tbDeviceId: "tb-b3d7e2f6-c9...",
-    credentialKey: "bL3y7nQsM2pT6wCx",
-    linkedMachines: ["Press-02", "Weld-03"],
-    status: "Running",
-    lastSeen: "3 min ago",
-  },
-  {
-    id: "3",
-    gatewayId: "GW-0043",
-    gatewayName: "Gateway-LineC-03",
-    protocol: "HTTP",
-    tbDeviceId: "tb-c8a1f9e2-d7...",
-    credentialKey: "cM5z8oRtN4qU7xDy",
-    linkedMachines: ["Assy-04", "Robot-06"],
-    status: "Error",
-    lastSeen: "45 min ago",
-  },
-  {
-    id: "4",
-    gatewayId: "GW-0044",
-    gatewayName: "Gateway-Backup-04",
-    protocol: "MQTT",
-    tbDeviceId: "tb-d2e5b3a7-f1...",
-    credentialKey: "dN6a9pStO5rV8yEz",
-    linkedMachines: [],
-    status: "Running",
-    lastSeen: "2 min ago",
-  },
-]
+/** Format epoch ms → relative time (e.g. "3 min ago") */
+function formatLastActivity(epochMs?: number): string {
+  if (!epochMs) return "—"
+  const diff = Date.now() - epochMs
+  const seconds = Math.floor(diff / 1000)
+  if (seconds < 60) return `${seconds}s ago`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  return `${days}d ago`
+}
+
+/** Format epoch ms → readable date (e.g. "31/03/2026 10:30") */
+function formatCreatedDate(epochMs?: number): string {
+  if (!epochMs) return "—"
+  const d = new Date(epochMs)
+  return d.toLocaleDateString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+}
 
 export default function DataHubPage() {
-  const [gateways, setGateways] = useState<Gateway[]>(initialGateways)
+  const { data: devices = [], isLoading, isError, refetch } = useIotDevices()
+  const createDevice = useCreateIotDevice()
+  const deleteDevice = useDeleteIotDevice()
+
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("All Status")
-  const [protocolFilter, setProtocolFilter] = useState<string>("All Protocols")
-  const [selectedGateways, setSelectedGateways] = useState<string[]>([])
-  const [showCredentials, setShowCredentials] = useState<Record<string, boolean>>({})
+  const [selectedDevices, setSelectedDevices] = useState<string[]>([])
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [newGatewayName, setNewGatewayName] = useState("")
-  const [newGatewayProtocol, setNewGatewayProtocol] = useState<Protocol>("MQTT")
+  
+  // Delete confirm state
+  const [deviceToDelete, setDeviceToDelete] = useState<IotDevice | null>(null)
+
+  // Credentials view state
+  const [deviceForCredentials, setDeviceForCredentials] = useState<IotDevice | null>(null)
+  const { data: credentials, isLoading: isCredsLoading } = useIotDeviceCredentials(deviceForCredentials?.id)
+
+  // Copy helper
+  const handleCopy = (text: string) => {
+    navigator.clipboard.writeText(text)
+    toast.success("Đã copy vào clipboard")
+  }
 
   // Stats
   const stats = useMemo(() => {
-    const total = gateways.length
-    const connected = gateways.filter((g) => g.status === "Running").length
-    const disconnected = gateways.filter((g) => g.status === "Disconnected").length
-    const error = gateways.filter((g) => g.status === "Error").length
-    return { total, connected, disconnected, error }
-  }, [gateways])
+    const total = devices.length
+    const connected = devices.filter((d) => d.connected === true).length
+    const disconnected = total - connected
+    return { total, connected, disconnected }
+  }, [devices])
 
-  // Filtered gateways
-  const filteredGateways = useMemo(() => {
-    return gateways.filter((gateway) => {
+  // Filtered devices
+  const filteredDevices = useMemo(() => {
+    return devices.filter((device) => {
       // Search filter
       const matchesSearch =
         searchQuery === "" ||
-        gateway.gatewayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        gateway.gatewayId.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        gateway.tbDeviceId.toLowerCase().includes(searchQuery.toLowerCase())
+        device.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        device.label?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        device.id.toLowerCase().includes(searchQuery.toLowerCase())
 
       // Status filter
+      const status = getDeviceStatus(device)
       const matchesStatus =
-        statusFilter === "All Status" || gateway.status === statusFilter
+        statusFilter === "All Status" || status === statusFilter
 
-      // Protocol filter
-      const matchesProtocol =
-        protocolFilter === "All Protocols" || gateway.protocol === protocolFilter
-
-      return matchesSearch && matchesStatus && matchesProtocol
+      return matchesSearch && matchesStatus
     })
-  }, [gateways, searchQuery, statusFilter, protocolFilter])
+  }, [devices, searchQuery, statusFilter])
 
   // Handle card click to filter
   const handleCardClick = (status: string) => {
     if (status === "total") {
       setStatusFilter("All Status")
     } else if (status === "connected") {
-      setStatusFilter("Running")
+      setStatusFilter("Connected")
     } else if (status === "disconnected") {
       setStatusFilter("Disconnected")
-    } else if (status === "error") {
-      setStatusFilter("Error")
     }
-  }
-
-  // Toggle credential visibility
-  const toggleCredentialVisibility = (id: string) => {
-    setShowCredentials((prev) => ({
-      ...prev,
-      [id]: !prev[id],
-    }))
-  }
-
-  // Copy to clipboard
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text)
   }
 
   // Handle select all
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
-      setSelectedGateways(filteredGateways.map((g) => g.id))
+      setSelectedDevices(filteredDevices.map((d) => d.id))
     } else {
-      setSelectedGateways([])
+      setSelectedDevices([])
     }
   }
 
   // Handle select single
-  const handleSelectGateway = (id: string, checked: boolean) => {
+  const handleSelectDevice = (id: string, checked: boolean) => {
     if (checked) {
-      setSelectedGateways((prev) => [...prev, id])
+      setSelectedDevices((prev) => [...prev, id])
     } else {
-      setSelectedGateways((prev) => prev.filter((gId) => gId !== id))
-    }
-  }
-
-  // Create new gateway
-  const handleCreateGateway = () => {
-    if (!newGatewayName.trim()) return
-
-    const newId = (gateways.length + 1).toString()
-    const gatewayNumber = (gateways.length + 41).toString().padStart(4, "0")
-    const tbDeviceId = `tb-${Math.random().toString(36).substring(2, 10)}-${Math.random().toString(36).substring(2, 4)}...`
-    const credentialKey = Array(16)
-      .fill(0)
-      .map(() => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[Math.floor(Math.random() * 62)])
-      .join("")
-
-    const newGateway: Gateway = {
-      id: newId,
-      gatewayId: `GW-${gatewayNumber}`,
-      gatewayName: newGatewayName,
-      protocol: newGatewayProtocol,
-      tbDeviceId,
-      credentialKey,
-      linkedMachines: [],
-      status: "Running",
-      lastSeen: "Just now",
-    }
-
-    setGateways((prev) => [...prev, newGateway])
-    setNewGatewayName("")
-    setNewGatewayProtocol("MQTT")
-    setIsCreateModalOpen(false)
-  }
-
-  // Delete gateway
-  const handleDeleteGateway = (id: string) => {
-    setGateways((prev) => prev.filter((g) => g.id !== id))
-    setSelectedGateways((prev) => prev.filter((gId) => gId !== id))
-  }
-
-  // Get protocol badge color
-  const getProtocolColor = (protocol: Protocol) => {
-    switch (protocol) {
-      case "MQTT":
-        return "bg-emerald-500/15 text-emerald-500 border-emerald-500/30"
-      case "HTTP":
-        return "bg-yellow-500/15 text-yellow-500 border-yellow-500/30"
-      case "CoAP":
-        return "bg-purple-500/15 text-purple-500 border-purple-500/30"
+      setSelectedDevices((prev) => prev.filter((dId) => dId !== id))
     }
   }
 
   // Get status badge
-  const getStatusBadge = (status: GatewayStatus) => {
+  const getStatusBadge = (device: IotDevice) => {
+    const status = getDeviceStatus(device)
     switch (status) {
-      case "Running":
+      case "Connected":
         return (
           <Badge className="bg-emerald-500/15 text-emerald-500 border-emerald-500/30 gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            Running
+            Connected
           </Badge>
         )
       case "Disconnected":
@@ -256,13 +180,6 @@ export default function DataHubPage() {
           <Badge className="bg-yellow-500/15 text-yellow-500 border-yellow-500/30 gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-yellow-500" />
             Disconnected
-          </Badge>
-        )
-      case "Error":
-        return (
-          <Badge className="bg-red-500/15 text-red-500 border-red-500/30 gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-            Error
           </Badge>
         )
     }
@@ -286,17 +203,28 @@ export default function DataHubPage() {
               </p>
             </div>
           </div>
-          <Button
-            onClick={() => setIsCreateModalOpen(true)}
-            className="bg-primary hover:bg-primary/90"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Create Gateway
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => refetch()}
+              disabled={isLoading}
+              className="gap-2"
+            >
+              <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
+              Refresh
+            </Button>
+            <Button
+              onClick={() => setIsCreateModalOpen(true)}
+              className="gap-2"
+            >
+              <Plus className="h-4 w-4" />
+              Create Gateway
+            </Button>
+          </div>
         </div>
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-3 gap-4">
           <Card
             className={cn(
               "cursor-pointer transition-all hover:border-primary/50",
@@ -316,13 +244,13 @@ export default function DataHubPage() {
           <Card
             className={cn(
               "cursor-pointer transition-all hover:border-emerald-500/50",
-              statusFilter === "Running" && "border-emerald-500"
+              statusFilter === "Connected" && "border-emerald-500"
             )}
             onClick={() => handleCardClick("connected")}
           >
             <CardContent className="p-4">
               <div className="flex items-center gap-3">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                <Wifi className="w-4 h-4 text-emerald-500" />
                 <span className="text-2xl font-bold text-foreground">{stats.connected}</span>
                 <span className="text-sm text-muted-foreground">Connected</span>
               </div>
@@ -338,25 +266,9 @@ export default function DataHubPage() {
           >
             <CardContent className="p-4">
               <div className="flex items-center gap-3">
-                <span className="w-2.5 h-2.5 rounded-full bg-yellow-500" />
+                <WifiOff className="w-4 h-4 text-yellow-500" />
                 <span className="text-2xl font-bold text-foreground">{stats.disconnected}</span>
                 <span className="text-sm text-muted-foreground">Disconnected</span>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card
-            className={cn(
-              "cursor-pointer transition-all hover:border-red-500/50",
-              statusFilter === "Error" && "border-red-500"
-            )}
-            onClick={() => handleCardClick("error")}
-          >
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
-                <span className="text-2xl font-bold text-foreground">{stats.error}</span>
-                <span className="text-sm text-muted-foreground">Error</span>
               </div>
             </CardContent>
           </Card>
@@ -379,13 +291,13 @@ export default function DataHubPage() {
             {/* Status Filter */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="gap-2 min-w-[140px] justify-between">
+                <Button variant="outline" className="gap-2 min-w-[160px] justify-between">
                   {statusFilter}
                   <ChevronDown className="h-4 w-4 opacity-50" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-[160px]">
-                {["All Status", "Running", "Disconnected", "Error"].map((status) => (
+                {["All Status", "Connected", "Disconnected"].map((status) => (
                   <DropdownMenuItem
                     key={status}
                     onClick={() => setStatusFilter(status)}
@@ -397,34 +309,25 @@ export default function DataHubPage() {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-
-            {/* Protocol Filter */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="gap-2 min-w-[140px] justify-between">
-                  {protocolFilter}
-                  <ChevronDown className="h-4 w-4 opacity-50" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-[160px]">
-                {["All Protocols", "MQTT", "HTTP", "CoAP"].map((protocol) => (
-                  <DropdownMenuItem
-                    key={protocol}
-                    onClick={() => setProtocolFilter(protocol)}
-                    className="flex items-center justify-between"
-                  >
-                    {protocol}
-                    {protocolFilter === protocol && <Check className="h-4 w-4 text-primary" />}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
           </div>
 
           <span className="text-sm text-muted-foreground">
-            Showing {filteredGateways.length} device{filteredGateways.length !== 1 ? "s" : ""}
+            Showing {filteredDevices.length} device{filteredDevices.length !== 1 ? "s" : ""}
           </span>
         </div>
+
+        {/* Error State */}
+        {isError && (
+          <Card className="border-red-500/30 bg-red-500/5">
+            <CardContent className="p-4 flex items-center gap-3 text-red-500">
+              <AlertCircle className="h-5 w-5 shrink-0" />
+              <p className="text-sm">Không thể tải danh sách devices. Vui lòng kiểm tra kết nối và thử lại.</p>
+              <Button variant="outline" size="sm" onClick={() => refetch()} className="ml-auto shrink-0">
+                Thử lại
+              </Button>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Table */}
         <Card>
@@ -436,35 +339,32 @@ export default function DataHubPage() {
                     <th className="p-4 text-left w-12">
                       <Checkbox
                         checked={
-                          filteredGateways.length > 0 &&
-                          selectedGateways.length === filteredGateways.length
+                          filteredDevices.length > 0 &&
+                          selectedDevices.length === filteredDevices.length
                         }
                         onCheckedChange={handleSelectAll}
                       />
                     </th>
                     <th className="p-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                      Gateway ID
+                      Name
                     </th>
                     <th className="p-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                      Gateway Name
+                      Label
                     </th>
                     <th className="p-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                      Protocol
+                      Type
                     </th>
                     <th className="p-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                      TB Device ID
-                    </th>
-                    <th className="p-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                      Credential Key
-                    </th>
-                    <th className="p-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                      Linked Machines
+                      Profile
                     </th>
                     <th className="p-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                       Status
                     </th>
                     <th className="p-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                      Last Seen
+                      Last Activity
+                    </th>
+                    <th className="p-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                      Created
                     </th>
                     <th className="p-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                       Actions
@@ -472,119 +372,77 @@ export default function DataHubPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredGateways.length === 0 ? (
+                  {isLoading ? (
                     <tr>
-                      <td colSpan={10} className="p-12 text-center text-muted-foreground">
-                        No gateways found matching your filters.
+                      <td colSpan={9} className="p-12 text-center">
+                        <div className="flex items-center justify-center gap-2 text-muted-foreground">
+                          <Loader2 className="h-5 w-5 animate-spin" />
+                          <span>Đang tải danh sách devices...</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : filteredDevices.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="p-12 text-center text-muted-foreground">
+                        {devices.length === 0
+                          ? "Chưa có device nào. Vui lòng tạo gateway trên ThingsBoard."
+                          : "Không tìm thấy device nào phù hợp với bộ lọc."}
                       </td>
                     </tr>
                   ) : (
-                    filteredGateways.map((gateway) => (
+                    filteredDevices.map((device) => (
                       <tr
-                        key={gateway.id}
+                        key={device.id}
                         className="border-b hover:bg-muted/20 transition-colors"
                       >
                         <td className="p-4">
                           <Checkbox
-                            checked={selectedGateways.includes(gateway.id)}
+                            checked={selectedDevices.includes(device.id)}
                             onCheckedChange={(checked) =>
-                              handleSelectGateway(gateway.id, checked as boolean)
+                              handleSelectDevice(device.id, checked as boolean)
                             }
                           />
                         </td>
-                        <td className="p-4 text-sm font-mono text-muted-foreground">
-                          {gateway.gatewayId}
-                        </td>
                         <td className="p-4 text-sm font-medium text-foreground">
-                          {gateway.gatewayName}
+                          {device.name}
+                        </td>
+                        <td className="p-4 text-sm text-muted-foreground">
+                          {device.label || <span className="italic">—</span>}
                         </td>
                         <td className="p-4">
-                          <Badge className={cn("font-mono text-xs", getProtocolColor(gateway.protocol))}>
-                            {gateway.protocol}
+                          <Badge variant="secondary" className="text-xs font-mono">
+                            {device.type || "DEVICE"}
                           </Badge>
                         </td>
-                        <td className="p-4">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-mono text-muted-foreground">
-                              {gateway.tbDeviceId}
-                            </span>
-                            <button
-                              onClick={() => copyToClipboard(gateway.tbDeviceId)}
-                              className="text-muted-foreground hover:text-foreground transition-colors"
-                            >
-                              <Copy className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                        <td className="p-4">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-mono text-muted-foreground">
-                              {showCredentials[gateway.id]
-                                ? gateway.credentialKey
-                                : "••••••••••••"}
-                            </span>
-                            <button
-                              onClick={() => toggleCredentialVisibility(gateway.id)}
-                              className="text-muted-foreground hover:text-foreground transition-colors"
-                            >
-                              {showCredentials[gateway.id] ? (
-                                <EyeOff className="h-3.5 w-3.5" />
-                              ) : (
-                                <Eye className="h-3.5 w-3.5" />
-                              )}
-                            </button>
-                            <button
-                              onClick={() => copyToClipboard(gateway.credentialKey)}
-                              className="text-muted-foreground hover:text-foreground transition-colors"
-                            >
-                              <Copy className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                        <td className="p-4">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {gateway.linkedMachines.length > 0 ? (
-                              gateway.linkedMachines.map((machine) => (
-                                <Badge
-                                  key={machine}
-                                  variant="secondary"
-                                  className="text-xs font-mono"
-                                >
-                                  {machine}
-                                </Badge>
-                              ))
-                            ) : (
-                              <span className="text-sm text-muted-foreground italic">
-                                Unlinked
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="p-4">{getStatusBadge(gateway.status)}</td>
                         <td className="p-4 text-sm text-muted-foreground">
-                          {gateway.lastSeen}
+                          {device.profile || "—"}
+                        </td>
+                        <td className="p-4">{getStatusBadge(device)}</td>
+                        <td className="p-4 text-sm text-muted-foreground">
+                          {formatLastActivity(device.lastActivityTime)}
+                        </td>
+                        <td className="p-4 text-sm text-muted-foreground">
+                          {formatCreatedDate(device.createdTime)}
                         </td>
                         <td className="p-4">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8">
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem>
-                                <Pencil className="h-4 w-4 mr-2" />
-                                Edit
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                className="text-destructive"
-                                onClick={() => handleDeleteGateway(gateway.id)}
-                              >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                              onClick={() => setDeviceForCredentials(device)}
+                            >
+                              <Key className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                              onClick={() => setDeviceToDelete(device)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -594,80 +452,178 @@ export default function DataHubPage() {
             </div>
           </CardContent>
         </Card>
-
-        {/* Create Gateway Modal */}
-        <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-muted/50 border flex items-center justify-center">
-                  <Radio className="h-5 w-5 text-muted-foreground" />
-                </div>
-                Create New Gateway
-              </DialogTitle>
-            </DialogHeader>
-
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label htmlFor="gateway-name" className="text-xs uppercase tracking-wider text-muted-foreground">
-                  Gateway Name
-                </Label>
-                <Input
-                  id="gateway-name"
-                  placeholder="e.g. Gateway-LineD-05"
-                  value={newGatewayName}
-                  onChange={(e) => setNewGatewayName(e.target.value)}
-                  className="bg-muted/30"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="protocol" className="text-xs uppercase tracking-wider text-muted-foreground">
-                  Protocol
-                </Label>
-                <Select
-                  value={newGatewayProtocol}
-                  onValueChange={(v) => setNewGatewayProtocol(v as Protocol)}
-                >
-                  <SelectTrigger className="bg-muted/30">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="MQTT">MQTT</SelectItem>
-                    <SelectItem value="HTTP">HTTP</SelectItem>
-                    <SelectItem value="CoAP">CoAP</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  Recommended for real-time telemetry streaming
-                </p>
-              </div>
-
-              <div className="rounded-lg border bg-muted/20 p-4 space-y-2">
-                <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                  <Info className="h-4 w-4 text-primary" />
-                  What happens next?
-                </div>
-                <ol className="text-sm text-muted-foreground space-y-1 ml-6 list-decimal">
-                  <li>A new ThingsBoard device will be provisioned via API</li>
-                  <li>A unique TB Device ID will be assigned</li>
-                  <li>An Access Credential Key will be generated for authentication</li>
-                </ol>
-              </div>
-            </div>
-
-            <DialogFooter className="gap-2 sm:gap-0">
-              <Button variant="outline" onClick={() => setIsCreateModalOpen(false)}>
-                Cancel
-              </Button>
-              <Button onClick={handleCreateGateway} disabled={!newGatewayName.trim()}>
-                <Plus className="h-4 w-4 mr-2" />
-                Create & Provision
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
       </div>
+
+      {/* Create Gateway Modal */}
+      <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-muted/50 border flex items-center justify-center">
+                <Radio className="h-5 w-5 text-muted-foreground" />
+              </div>
+              Create New Gateway
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="gateway-name" className="text-xs uppercase tracking-wider text-muted-foreground">
+                Gateway Name
+              </Label>
+              <Input
+                id="gateway-name"
+                placeholder="e.g. Gateway-LineA-01"
+                value={newGatewayName}
+                onChange={(e) => setNewGatewayName(e.target.value)}
+                className="bg-muted/30"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && newGatewayName.trim()) {
+                    createDevice.mutate(
+                      { name: newGatewayName.trim() },
+                      {
+                        onSuccess: () => {
+                          setNewGatewayName("")
+                          setIsCreateModalOpen(false)
+                        },
+                      }
+                    )
+                  }
+                }}
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => setIsCreateModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                createDevice.mutate(
+                  { name: newGatewayName.trim() },
+                  {
+                    onSuccess: () => {
+                      setNewGatewayName("")
+                      setIsCreateModalOpen(false)
+                    },
+                  }
+                )
+              }}
+              disabled={!newGatewayName.trim() || createDevice.isPending}
+            >
+              {createDevice.isPending ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4 mr-2" />
+              )}
+              {createDevice.isPending ? "Creating..." : "Create"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Alert */}
+      <AlertDialog open={!!deviceToDelete} onOpenChange={(open) => !open && setDeviceToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Xóa Gateway</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bạn có chắc chắn muốn xóa gateway{' '}
+              <span className="font-semibold text-foreground">
+                {deviceToDelete?.name}
+              </span>
+              ? Hành động này không thể hoàn tác và gateway sẽ bị ngắt kết nối khỏi hệ thống.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteDevice.isPending}>Hủy</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault() // prevent auto close because we manage state
+                if (deviceToDelete) {
+                  deleteDevice.mutate(deviceToDelete.id, {
+                    onSuccess: () => {
+                      setDeviceToDelete(null)
+                    }
+                  })
+                }
+              }}
+              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground focus:ring-destructive"
+              disabled={deleteDevice.isPending}
+            >
+              {deleteDevice.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Đang xóa...
+                </>
+              ) : (
+                'Xóa'
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* View Credentials Modal */}
+      <Dialog open={!!deviceForCredentials} onOpenChange={(open) => !open && setDeviceForCredentials(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-muted/50 border flex items-center justify-center">
+                <Key className="h-5 w-5 text-muted-foreground" />
+              </div>
+              Thông tin xác thực Gateway
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            {isCredsLoading ? (
+              <div className="flex justify-center p-4">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : credentials ? (
+              <>
+                <div className="space-y-2">
+                  <Label className="text-xs uppercase tracking-wider text-muted-foreground">Client ID</Label>
+                  <div className="flex items-center gap-2">
+                    <Input readOnly value={credentials.clientId} className="bg-muted/30 font-mono text-sm" />
+                    <Button variant="outline" size="icon" onClick={() => handleCopy(credentials.clientId)}>
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-xs uppercase tracking-wider text-muted-foreground">Username</Label>
+                  <div className="flex items-center gap-2">
+                    <Input readOnly value={credentials.username} className="bg-muted/30 font-mono text-sm" />
+                    <Button variant="outline" size="icon" onClick={() => handleCopy(credentials.username)}>
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+                {credentials.password && (
+                  <div className="space-y-2">
+                    <Label className="text-xs uppercase tracking-wider text-muted-foreground">Password</Label>
+                    <div className="flex items-center gap-2">
+                      <Input readOnly value={credentials.password} className="bg-muted/30 font-mono text-sm" />
+                      <Button variant="outline" size="icon" onClick={() => handleCopy(credentials.password!)}>
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-center text-muted-foreground">Không tìm thấy thông tin xác thực.</p>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeviceForCredentials(null)}>Đóng</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }
