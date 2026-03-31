@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { X, Pencil, ClipboardList, Link2, Package, LayoutGrid } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { IoTMappingTab } from "@/components/masters-data/iot-mapping-tab"
@@ -35,9 +35,19 @@ interface EquipmentDetailModalProps {
   isOpen: boolean
   onClose: () => void
   onEdit: (item: Equipment, e: React.MouseEvent) => void
+  /** Mặc định true — false khi user chỉ có md-view */
+  canEdit?: boolean
+  canDelete?: boolean
 }
 
-export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: EquipmentDetailModalProps) {
+export function EquipmentDetailModal({
+  item,
+  isOpen,
+  onClose,
+  onEdit,
+  canEdit = true,
+  canDelete = true,
+}: EquipmentDetailModalProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>("general")
   const [cycleFormOpen, setCycleFormOpen] = useState(false)
   const [cycleDeleteOpen, setCycleDeleteOpen] = useState(false)
@@ -117,6 +127,19 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
     }
   }, [editingCycle])
 
+  const tabs: { id: DetailTab; label: string; icon: React.ElementType }[] = useMemo(() => {
+    const all = [
+      { id: "general" as const, label: "Thông tin chung", icon: ClipboardList },
+      { id: "iot" as const, label: "IoT Mapping & Cấu hình biến", icon: Link2 },
+      { id: "products" as const, label: "Sản phẩm & Chu kỳ", icon: Package },
+    ]
+    return canEdit ? all : all.filter((t) => t.id === "general")
+  }, [canEdit])
+
+  useEffect(() => {
+    if (!canEdit && activeTab !== "general") setActiveTab("general")
+  }, [canEdit, activeTab])
+
   if (!isOpen) return null
 
   const handleAddCycle = () => {
@@ -162,12 +185,6 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
     setCycleDeleteOpen(false)
   }
 
-  const tabs: { id: DetailTab; label: string; icon: React.ElementType }[] = [
-    { id: "general", label: "Thông tin chung", icon: ClipboardList },
-    { id: "iot", label: "IoT Mapping & Cấu hình biến", icon: Link2 },
-    { id: "products", label: "Sản phẩm & Chu kỳ", icon: Package },
-  ]
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
@@ -182,9 +199,11 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
             <span className="text-xs text-muted-foreground shrink-0">{item.areaName}</span>
           </div>
           <div className="flex items-center gap-1 shrink-0">
-            <button onClick={(e) => onEdit(item, e)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded border border-border bg-secondary text-muted-foreground hover:text-foreground transition-colors">
-              <Pencil size={11} /> Sửa
-            </button>
+            {canEdit && (
+              <button onClick={(e) => onEdit(item, e)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded border border-border bg-secondary text-muted-foreground hover:text-foreground transition-colors">
+                <Pencil size={11} /> Sửa
+              </button>
+            )}
             <button onClick={onClose} className="p-1.5 rounded text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors ml-1">
               <X size={16} />
             </button>
@@ -233,7 +252,7 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
             </div>
           )}
 
-          {activeTab === "iot" && (
+          {activeTab === "iot" && canEdit && (
             <div className="h-full">
               <IoTMappingTab 
                 machineId={item.id} 
@@ -244,7 +263,7 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
             </div>
           )}
 
-          {activeTab === "products" && (
+          {activeTab === "products" && canEdit && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div className="text-xs text-muted-foreground">
@@ -307,18 +326,22 @@ export function EquipmentDetailModal({ item, isOpen, onClose, onEdit }: Equipmen
                           </td>
                           <td className="px-3 py-2">
                             <div className="flex items-center justify-end gap-1">
-                              <button
-                                onClick={() => handleEditCycle(cycle)}
-                                className="px-2 py-1 rounded border border-border text-xs text-muted-foreground hover:text-foreground"
-                              >
-                                Sửa
-                              </button>
-                              <button
-                                onClick={() => handleDeleteCycle(cycle)}
-                                className="px-2 py-1 rounded border border-border text-xs text-destructive hover:bg-destructive/10"
-                              >
-                                Xóa
-                              </button>
+                              {canEdit && (
+                                <button
+                                  onClick={() => handleEditCycle(cycle)}
+                                  className="px-2 py-1 rounded border border-border text-xs text-muted-foreground hover:text-foreground"
+                                >
+                                  Sửa
+                                </button>
+                              )}
+                              {canDelete && (
+                                <button
+                                  onClick={() => handleDeleteCycle(cycle)}
+                                  className="px-2 py-1 rounded border border-border text-xs text-destructive hover:bg-destructive/10"
+                                >
+                                  Xóa
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>

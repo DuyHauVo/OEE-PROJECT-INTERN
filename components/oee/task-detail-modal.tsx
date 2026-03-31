@@ -16,7 +16,7 @@ interface TaskDetailModalProps {
   task: ProductionAssignment | null
   open: boolean
   onOpenChange: (open: boolean) => void
-  onStartProduction: () => void
+  onStartProduction: () => void | Promise<void>
   loading?: boolean
 }
 
@@ -42,7 +42,7 @@ export function TaskDetailModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="!max-w-[min(42rem,calc(100vw-1rem))] max-h-[min(90vh,100dvh)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Chi tiết Nhiệm vụ</DialogTitle>
           <DialogDescription>
@@ -52,7 +52,7 @@ export function TaskDetailModal({
 
         <div className="space-y-6 py-4">
           {/* Main Info Grid */}
-          <div className="grid grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
             {/* Left Column */}
             <div className="space-y-4">
               <div>
@@ -137,9 +137,10 @@ export function TaskDetailModal({
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button
             variant="outline"
+            className="w-full min-h-11 sm:w-auto"
             onClick={() => onOpenChange(false)}
           >
             Đóng
@@ -147,7 +148,7 @@ export function TaskDetailModal({
           <Button
             onClick={onStartProduction}
             disabled={loading}
-            className="bg-blue-600 hover:bg-blue-700"
+            className="bg-blue-600 hover:bg-blue-700 w-full min-h-11 sm:w-auto touch-manipulation"
           >
             {loading ? "Đang xử lý..." : "Bắt đầu sản xuất"}
           </Button>

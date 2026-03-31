@@ -23,6 +23,7 @@ import { AreaFormModal } from '@/features/group-node/components/AreaFormModal'
 import { AreaLevelSetup } from '@/features/group-node/components/AreaLevelSetup'
 import * as XLSX from 'xlsx'
 import { cn } from '@/lib/utils'
+import { usePermissions } from '@/features/auth/hooks/usePermissions'
 
 type AreaRow = {
   id: string
@@ -89,6 +90,10 @@ export default function ProductionAreasPage() {
   const createGroupNode = useCreateGroupNode()
   const updateGroupNode = useUpdateGroupNode()
   const deleteGroupNode = useDeleteGroupNode()
+  const { hasPermission } = usePermissions()
+  const canEdit = hasPermission('md-edit')
+  const canDelete = hasPermission('md-delete')
+  const canViewMd = hasPermission('md-view')
 
   const seedOnceRef = useRef(false)
   useEffect(() => {
@@ -261,11 +266,15 @@ export default function ProductionAreasPage() {
               areaCountByLevelId={(id) =>
                 areas.filter((a) => a.levelId === id).length
               }
-              onQuickAddArea={(levelId) => {
-                setEditingArea(null)
-                setQuickCreateFromLevelId(levelId)
-                setAreaDialogOpen(true)
-              }}
+              onQuickAddArea={
+                canEdit
+                  ? (levelId) => {
+                      setEditingArea(null)
+                      setQuickCreateFromLevelId(levelId)
+                      setAreaDialogOpen(true)
+                    }
+                  : undefined
+              }
             />
           </div>
 
@@ -280,15 +289,23 @@ export default function ProductionAreasPage() {
               levels={uiLevels}
               selectedNode={selectedNode}
               setSelectedNode={setSelectedNode}
-              onEdit={(area) => {
-                setQuickCreateFromLevelId(null)
-                setEditingArea(area as AreaRow)
-                setAreaDialogOpen(true)
-              }}
-              onDelete={(area) => {
-                setDeletingArea(area as AreaRow)
-                setDeleteDialogOpen(true)
-              }}
+              onEdit={
+                canEdit
+                  ? (area) => {
+                      setQuickCreateFromLevelId(null)
+                      setEditingArea(area as AreaRow)
+                      setAreaDialogOpen(true)
+                    }
+                  : undefined
+              }
+              onDelete={
+                canDelete
+                  ? (area) => {
+                      setDeletingArea(area as AreaRow)
+                      setDeleteDialogOpen(true)
+                    }
+                  : undefined
+              }
             />
           </div>
         </div>
@@ -357,15 +374,23 @@ export default function ProductionAreasPage() {
               selectedIds={selectedIds}
               onToggleRow={toggleRow}
               onToggleAllVisible={toggleAllVisible}
-              onEdit={(area) => {
-                setQuickCreateFromLevelId(null)
-                setEditingArea(area)
-                setAreaDialogOpen(true)
-              }}
-              onDelete={(area) => {
-                setDeletingArea(area)
-                setDeleteDialogOpen(true)
-              }}
+              onEdit={
+                canEdit
+                  ? (area) => {
+                      setQuickCreateFromLevelId(null)
+                      setEditingArea(area)
+                      setAreaDialogOpen(true)
+                    }
+                  : undefined
+              }
+              onDelete={
+                canDelete
+                  ? (area) => {
+                      setDeletingArea(area)
+                      setDeleteDialogOpen(true)
+                    }
+                  : undefined
+              }
             />
           </div>
         </div>

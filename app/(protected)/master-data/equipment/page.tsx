@@ -9,6 +9,7 @@ import { EquipmentFormModal } from "@/features/asset/components/EquipmentFormMod
 import { EquipmentDetailModal } from "@/features/asset/components/EquipmentDetailModal"
 import { MasterDataLayout } from "@/components/oee/master-data-layout"
 import { DataTable, type Column } from "@/components/oee/data-table"
+import { usePermissions } from "@/features/auth/hooks/usePermissions"
 import { Badge } from "@/components/ui/badge"
 const columns: Column<Equipment>[] = [
   {
@@ -65,6 +66,10 @@ export default function EquipmentPage() {
   const createAsset = useCreateAsset()
   const updateAsset = useUpdateAsset()
   const deleteAsset = useDeleteAsset()
+  const { hasPermission } = usePermissions()
+  const canEdit = hasPermission("md-edit")
+  const canDelete = hasPermission("md-delete")
+  const canViewMd = hasPermission("md-view")
 
   // Map GroupNodes to local format
   const productionAreas = useMemo(() => 
@@ -130,10 +135,12 @@ export default function EquipmentPage() {
           columns={columns}
           data={equipmentList}
           searchPlaceholder="Tìm theo tên hoặc mã thiết bị..."
-          onAdd={handleAdd}
+          onAdd={canEdit ? handleAdd : undefined}
           onView={handleOpenDetail}
-          onEdit={handleEdit}
-          onDelete={handleDeleteClick}
+          onEdit={canEdit ? handleEdit : undefined}
+          onDelete={canDelete ? handleDeleteClick : undefined}
+          allowImport={canEdit}
+          allowExport={canViewMd}
           exportFileName="thiet_bi"
           displayKey="name"
           secondaryKey="code"
@@ -154,6 +161,8 @@ export default function EquipmentPage() {
         isOpen={!!configMachine}
         onClose={() => setConfigMachine(null)}
         onEdit={(item) => handleEdit(item)}
+        canEdit={canEdit}
+        canDelete={canDelete}
       />
 
       <DeleteDialog

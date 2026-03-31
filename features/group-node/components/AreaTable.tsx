@@ -34,8 +34,8 @@ interface AreaTableProps {
   selectedIds: Set<string>
   onToggleRow: (id: string, checked: boolean) => void
   onToggleAllVisible: (checked: boolean) => void
-  onEdit: (area: AreaNode) => void
-  onDelete: (area: AreaNode) => void
+  onEdit?: (area: AreaNode) => void
+  onDelete?: (area: AreaNode) => void
 }
 
 export function AreaTable({

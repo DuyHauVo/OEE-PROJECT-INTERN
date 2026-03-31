@@ -14,6 +14,7 @@ import {
 import { useProducts } from "@/features/products/hooks/useProductsCatalog"
 import type { NGReason } from "@/lib/types"
 import { AlertCircle } from "lucide-react"
+import { usePermissions } from "@/features/auth/hooks/usePermissions"
 
 function formatProductCell(
   item: NGReason,
@@ -64,6 +65,10 @@ export default function NGReasonsPage() {
   const createMutation = useCreateNgReasonMutation()
   const updateMutation = useUpdateNgReasonMutation()
   const deleteMutation = useDeleteNgReasonMutation()
+  const { hasPermission } = usePermissions()
+  const canEdit = hasPermission("md-edit")
+  const canDelete = hasPermission("md-delete")
+  const canViewMd = hasPermission("md-view")
 
   const productMap = useMemo(() => {
     const m = new Map<string, string>()
@@ -205,9 +210,11 @@ export default function NGReasonsPage() {
           columns={columns(productMap)}
           data={reasons}
           searchPlaceholder="Tìm kiếm theo tên hoặc mã lỗi..."
-          onAdd={handleAdd}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
+          onAdd={canEdit ? handleAdd : undefined}
+          onEdit={canEdit ? handleEdit : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          allowImport={canEdit}
+          allowExport={canViewMd}
           exportFileName="nguyen_nhan_ng"
           displayKey="name"
           secondaryKey="code"

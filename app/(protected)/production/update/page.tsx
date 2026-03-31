@@ -88,6 +88,10 @@ export default function ProductionUpdatePage() {
     ngQuantity: number
     ngEntries: Array<{ id: string; time: string; quantity: number; reason: string }>
     stoppageEntries: Array<{ id: string; time: string; interval: string; reason: string }>
+    logStatus: "IN_PROGRESS" | "PAUSED" | "COMPLETED"
+    runTime: number
+    idleTime: number
+    stopTime: number
   } | null>(null)
   const [taskDetailModalOpen, setTaskDetailModalOpen] = useState(false)
 
@@ -150,7 +154,7 @@ export default function ProductionUpdatePage() {
       setInitialDialogData(
         log
           ? {
-              cumulativeQuantity: Number(log.goodQuantity || 0),
+              cumulativeQuantity: Number(log.cumulativeQuantity || log.goodQuantity || 0),
               ngQuantity: Number(log.ngQuantity || 0),
               ngEntries: (log.ngRecords || []).map((item, idx) => ({
                 id: `ng-prefill-${idx}`,
@@ -168,6 +172,9 @@ export default function ProductionUpdatePage() {
                 reason: item.reason || "",
               })),
               logStatus: log.status,
+              runTime: Number(log.actualRunTimeSec || 0),
+              idleTime: Number(log.totalIdleTimeSec || 0),
+              stopTime: Number(log.totalStopTimeSec || 0),
             }
           : {
               cumulativeQuantity: 0,
@@ -175,6 +182,9 @@ export default function ProductionUpdatePage() {
               ngEntries: [],
               stoppageEntries: [],
               logStatus: "IN_PROGRESS",
+              runTime: 0,
+              idleTime: 0,
+              stopTime: 0,
             },
       )
       setDetailDialogOpen(true)
@@ -189,31 +199,31 @@ export default function ProductionUpdatePage() {
   }
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-3 sm:p-6 space-y-4 sm:space-y-6 max-w-full min-w-0">
         {/* Header */}
         <div className="flex flex-col gap-2">
-          <h1 className="text-3xl font-bold text-slate-900">Cập nhật tiến độ sản xuất</h1>
+          <h1 className="text-xl sm:text-3xl font-bold text-slate-900 leading-tight">Cập nhật tiến độ sản xuất</h1>
           <p className="text-sm text-slate-600">Quản lý và cập nhật tiến độ sản xuất cho các nhiệm vụ</p>
         </div>
 
         {/* Filter Bar */}
-        <Card className="bg-card border p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-muted-foreground">MÃ NHIỆM VỤ</span>
+        <Card className="bg-card border p-3 sm:p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+            <div className="flex flex-col gap-1.5 w-full sm:w-auto sm:min-w-[200px]">
+              <span className="text-xs sm:text-sm font-medium text-muted-foreground">MÃ NHIỆM VỤ</span>
               <Input
                 placeholder="Nhập mã JOB..."
                 value={filterTaskCode}
                 onChange={(e) => setFilterTaskCode(e.target.value)}
-                className="w-40"
+                className="w-full sm:w-40 min-h-11 text-base sm:text-sm"
               />
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-muted-foreground">THIẾT BỊ</span>
+            <div className="flex flex-col gap-1.5 w-full sm:w-auto sm:min-w-[200px]">
+              <span className="text-xs sm:text-sm font-medium text-muted-foreground">THIẾT BỊ</span>
               {isHydrated ? (
                 <Select value={filterEquipment} onValueChange={setFilterEquipment}>
-                  <SelectTrigger className="w-40">
+                  <SelectTrigger className="w-full sm:w-40 min-h-11">
                     <SelectValue placeholder="Tất cả" />
                   </SelectTrigger>
                   <SelectContent>
@@ -226,15 +236,15 @@ export default function ProductionUpdatePage() {
                   </SelectContent>
                 </Select>
               ) : (
-                <Input className="w-40" value="Tất cả" readOnly />
+                <Input className="w-full sm:w-40 min-h-11" value="Tất cả" readOnly />
               )}
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-muted-foreground">TRẠNG THÁI</span>
+            <div className="flex flex-col gap-1.5 w-full sm:w-auto sm:min-w-[200px]">
+              <span className="text-xs sm:text-sm font-medium text-muted-foreground">TRẠNG THÁI</span>
               {isHydrated ? (
                 <Select value={filterStatus} onValueChange={setFilterStatus}>
-                  <SelectTrigger className="w-40">
+                  <SelectTrigger className="w-full sm:w-40 min-h-11">
                     <SelectValue placeholder="Tất cả" />
                   </SelectTrigger>
                   <SelectContent>
@@ -246,34 +256,37 @@ export default function ProductionUpdatePage() {
                   </SelectContent>
                 </Select>
               ) : (
-                <Input className="w-40" value="Tất cả" readOnly />
+                <Input className="w-full sm:w-40 min-h-11" value="Tất cả" readOnly />
               )}
             </div>
 
-            <Button className="bg-primary">
-              <Search className="h-4 w-4 mr-2" />
-              Lọc
-            </Button>
-            <Button 
-              variant="outline" 
-              onClick={() => {
-                setFilterTaskCode("")
-                setFilterEquipment("all")
-                setFilterStatus("all")
-              }}
-            >
-              <RefreshCw className="h-4 w-4" />
-            </Button>
+            <div className="flex flex-wrap gap-2 w-full sm:w-auto sm:ml-0">
+              <Button className="bg-primary min-h-11 flex-1 sm:flex-initial">
+                <Search className="h-4 w-4 mr-2 shrink-0" />
+                Lọc
+              </Button>
+              <Button 
+                variant="outline" 
+                className="min-h-11 min-w-11"
+                onClick={() => {
+                  setFilterTaskCode("")
+                  setFilterEquipment("all")
+                  setFilterStatus("all")
+                }}
+              >
+                <RefreshCw className="h-4 w-4" />
+              </Button>
+            </div>
 
-            <span className="ml-auto text-sm text-muted-foreground font-medium">
+            <span className="text-sm text-muted-foreground font-medium sm:ml-auto pt-1 sm:pt-0 w-full sm:w-auto text-center sm:text-left">
               {filteredTasks.length} / {tasks.length} nhiệm vụ
             </span>
           </div>
         </Card>
 
         {/* Tasks Table */}
-        <Card className="bg-card border overflow-hidden">
-          <div className="overflow-x-auto">
+        <Card className="bg-card border overflow-hidden min-w-0">
+          <div className="overflow-x-auto -mx-px touch-pan-x">
             <Table>
               <TableHeader>
                 <TableRow className="bg-slate-50 hover:bg-slate-50">
@@ -333,6 +346,7 @@ export default function ProductionUpdatePage() {
                           <Button
                             size="sm"
                             variant="outline"
+                            className="min-h-10 min-w-10 touch-manipulation"
                             onClick={() => void handleTaskClick(task)}
                             title={
                               task.status === "completed"
@@ -386,7 +400,7 @@ export default function ProductionUpdatePage() {
           await updateLogMutation.mutateAsync({
             id: selectedLogId,
             dto: {
-              goodQuantity: payload.cumulativeQuantity,
+              goodQuantity: Math.max(0, payload.cumulativeQuantity - payload.ngQuantity),
               ngQuantity: payload.ngQuantity,
               ngRecords: payload.ngEntries.map((item) => ({
                 reason: item.reason,
@@ -415,7 +429,7 @@ export default function ProductionUpdatePage() {
           await completeLogMutation.mutateAsync({
             id: selectedLogId,
             dto: {
-              goodQuantity: payload.cumulativeQuantity,
+              goodQuantity: Math.max(0, payload.cumulativeQuantity - payload.ngQuantity),
               ngQuantity: payload.ngQuantity,
               ngRecords: payload.ngEntries.map((item) => ({
                 reason: item.reason,

@@ -14,6 +14,7 @@ import { DeleteDialog } from "@/components/oee/delete-dialog"
 import { Badge } from "@/components/ui/badge"
 import type { Product } from "@/lib/types"
 import { Package } from "lucide-react"
+import { usePermissions } from "@/features/auth/hooks/usePermissions"
 
 const columns: Column<Product>[] = [
   {
@@ -103,6 +104,10 @@ export default function ProductsPage() {
   const updateProductMutation = useUpdateProduct()
   const deleteProductMutation = useDeleteProduct()
   const products = useMemo(() => productsData ?? [], [productsData])
+  const { hasPermission } = usePermissions()
+  const canEdit = hasPermission("md-edit")
+  const canDelete = hasPermission("md-delete")
+  const canViewMd = hasPermission("md-view")
   const [formOpen, setFormOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<Product | null>(null)
@@ -163,9 +168,11 @@ export default function ProductsPage() {
           columns={columns}
           data={products}
           searchPlaceholder="Tìm kiếm theo tên hoặc mã sản phẩm..."
-          onAdd={handleAdd}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
+          onAdd={canEdit ? handleAdd : undefined}
+          onEdit={canEdit ? handleEdit : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          allowImport={canEdit}
+          allowExport={canViewMd}
           exportFileName="san_pham"
           displayKey="name"
           secondaryKey="code"

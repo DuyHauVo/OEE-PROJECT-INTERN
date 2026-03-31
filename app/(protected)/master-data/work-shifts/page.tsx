@@ -40,6 +40,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { usePermissions } from "@/features/auth/hooks/usePermissions"
 import {
   HH_MM_24,
   normalizeHHmm24,
@@ -463,6 +464,10 @@ export default function WorkShiftsPage() {
   const createMutation = useCreateWorkShiftMutation()
   const updateMutation = useUpdateWorkShiftMutation()
   const deleteMutation = useDeleteWorkShiftMutation()
+  const { hasPermission } = usePermissions()
+  const canEdit = hasPermission("md-edit")
+  const canDelete = hasPermission("md-delete")
+  const canViewMd = hasPermission("md-view")
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -514,9 +519,11 @@ export default function WorkShiftsPage() {
           columns={columns}
           data={shifts}
           searchPlaceholder="Tìm theo tên hoặc mã ca..."
-          onAdd={handleAdd}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
+          onAdd={canEdit ? handleAdd : undefined}
+          onEdit={canEdit ? handleEdit : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          allowImport={canEdit}
+          allowExport={canViewMd}
           exportFileName="ca_lam_viec"
           displayKey="name"
           secondaryKey="code"

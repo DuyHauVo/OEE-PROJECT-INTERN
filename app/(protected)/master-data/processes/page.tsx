@@ -6,6 +6,7 @@ import { DataTable, StatusBadge, type Column } from "@/components/oee/data-table
 import { FormDialog, type FormField } from "@/components/oee/form-dialog"
 import { DeleteDialog } from "@/components/oee/delete-dialog"
 import { Wrench } from "lucide-react"
+import { usePermissions } from "@/features/auth/hooks/usePermissions"
 
 interface Process {
   id: string
@@ -104,6 +105,10 @@ const formFields: FormField[] = [
 ]
 
 export default function ProcessesPage() {
+  const { hasPermission } = usePermissions()
+  const canEdit = hasPermission("md-edit")
+  const canDelete = hasPermission("md-delete")
+  const canViewMd = hasPermission("md-view")
   const [processes, setProcesses] = useState<Process[]>(initialProcesses)
   const [formOpen, setFormOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -163,9 +168,11 @@ export default function ProcessesPage() {
           columns={columns}
           data={processes}
           searchPlaceholder="Tìm kiếm theo tên hoặc mã công đoạn..."
-          onAdd={handleAdd}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
+          onAdd={canEdit ? handleAdd : undefined}
+          onEdit={canEdit ? handleEdit : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          allowImport={canEdit}
+          allowExport={canViewMd}
           exportFileName="cong_doan"
           displayKey="name"
           secondaryKey="code"
