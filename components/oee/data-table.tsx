@@ -52,6 +52,10 @@ interface DataTableProps<T> {
   displayKey?: keyof T
   secondaryKey?: keyof T
   groupBy?: keyof T | ((item: T) => string)
+  /** Khi `showImportExport` bật: ẩn nút Nhập File (vd. cần `md-edit`) */
+  allowImport?: boolean
+  /** Khi `showImportExport` bật: ẩn nút Xuất File (vd. cần `md-view`) */
+  allowExport?: boolean
 }
 
 export function DataTable<T extends { id: string }>({
@@ -69,6 +73,8 @@ export function DataTable<T extends { id: string }>({
   displayKey,
   secondaryKey,
   groupBy,
+  allowImport = true,
+  allowExport = true,
 }: DataTableProps<T>) {
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set())
@@ -258,17 +264,17 @@ export function DataTable<T extends { id: string }>({
           className="w-64"
         />
         <div className="flex items-center gap-2">
-          {showImportExport && (
-            <>
-              <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
-                <Upload className="h-4 w-4 mr-2" />
-                Nhập File
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setExportDialogOpen(true)}>
-                <Download className="h-4 w-4 mr-2" />
-                Xuất File
-              </Button>
-            </>
+          {showImportExport && allowImport && (
+            <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
+              <Upload className="h-4 w-4 mr-2" />
+              Nhập File
+            </Button>
+          )}
+          {showImportExport && allowExport && (
+            <Button variant="outline" size="sm" onClick={() => setExportDialogOpen(true)}>
+              <Download className="h-4 w-4 mr-2" />
+              Xuất File
+            </Button>
           )}
           {onAdd && (
             <Button size="sm" className="bg-primary" onClick={onAdd}>

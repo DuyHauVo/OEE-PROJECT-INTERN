@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
+import { usePermissions } from "@/features/auth/hooks/usePermissions"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
@@ -38,6 +39,8 @@ interface NavItem {
   title: string
   href: string
   icon: React.ElementType
+  /** Required permission id from system-roles.constants / permissions page */
+  permission?: string
 }
 
 interface NavModule {
@@ -55,7 +58,7 @@ const modules: NavModule[] = [
     icon: LayoutDashboard,
     color: "bg-indigo-500",
     items: [
-      { title: "Tổng quan hệ thống", href: "/dashboard", icon: LayoutDashboard },
+      { title: "Tổng quan hệ thống", href: "/dashboard", icon: LayoutDashboard, permission: "rpt-dashboard" },
     ],
   },
   {
@@ -64,13 +67,13 @@ const modules: NavModule[] = [
     icon: Package,
     color: "bg-violet-500",
     items: [
-      { title: "Khu vực sản xuất", href: "/master-data/production-areas", icon: MapPin },
-      { title: "Thiết bị", href: "/master-data/equipment", icon: Cpu },
-      { title: "Sản phẩm", href: "/master-data/products", icon: Package },
-      { title: "Nguyên nhân ngừng máy", href: "/master-data/stoppage-reasons", icon: AlertTriangle },
-      { title: "Nguyên nhân NG sản phẩm", href: "/master-data/ng-reasons", icon: AlertCircle },
-      { title: "Ca làm việc", href: "/master-data/work-shifts", icon: Clock },
-      { title: "Lịch làm việc", href: "/master-data/work-schedules", icon: Calendar },
+      { title: "Khu vực sản xuất", href: "/master-data/production-areas", icon: MapPin, permission: "md-view" },
+      { title: "Thiết bị", href: "/master-data/equipment", icon: Cpu, permission: "md-view" },
+      { title: "Sản phẩm", href: "/master-data/products", icon: Package, permission: "md-view" },
+      { title: "Nguyên nhân ngừng máy", href: "/master-data/stoppage-reasons", icon: AlertTriangle, permission: "md-view" },
+      { title: "Nguyên nhân NG sản phẩm", href: "/master-data/ng-reasons", icon: AlertCircle, permission: "md-view" },
+      { title: "Ca làm việc", href: "/master-data/work-shifts", icon: Clock, permission: "md-view" },
+      { title: "Lịch làm việc", href: "/master-data/work-schedules", icon: Calendar, permission: "md-view" },
     ],
   },
   {
@@ -79,10 +82,10 @@ const modules: NavModule[] = [
     icon: Play,
     color: "bg-emerald-500",
     items: [
-      { title: "Phân công sản xuất", href: "/production/assignment", icon: ClipboardList },
-      { title: "Bắt đầu sản xuất", href: "/production/start", icon: Play },
-      { title: "Cập nhật sản xuất", href: "/production/update", icon: RefreshCw },
-      { title: "Kế hoạch tuần", href: "/production/weekly-plan", icon: CalendarDays },
+      { title: "Phân công sản xuất", href: "/production/assignment", icon: ClipboardList, permission: "prod-assign" },
+      { title: "Bắt đầu sản xuất", href: "/production/start", icon: Play, permission: "prod-start" },
+      { title: "Cập nhật sản xuất", href: "/production/update", icon: RefreshCw, permission: "prod-update" },
+      { title: "Kế hoạch tuần", href: "/production/weekly-plan", icon: CalendarDays, permission: "prod-assign" },
     ],
   },
   {
@@ -91,11 +94,11 @@ const modules: NavModule[] = [
     icon: FileText,
     color: "bg-amber-500",
     items: [
-      { title: "Báo cáo sản xuất hàng ngày", href: "/reports/daily-production", icon: FileText },
-      { title: "Báo cáo thống kê NG", href: "/reports/ng-statistics", icon: PieChart },
-      { title: "Báo cáo ngừng máy", href: "/reports/machine-stoppage", icon: Pause },
-      { title: "Tỷ lệ máy chạy", href: "/reports/machine-running-rate", icon: Activity },
-      { title: "Báo cáo chỉ số OEE", href: "/reports/oee-report", icon: TrendingUp },
+      { title: "Báo cáo sản xuất hàng ngày", href: "/reports/daily-production", icon: FileText, permission: "rpt-daily" },
+      { title: "Báo cáo thống kê NG", href: "/reports/ng-statistics", icon: PieChart, permission: "rpt-ng" },
+      { title: "Báo cáo ngừng máy", href: "/reports/machine-stoppage", icon: Pause, permission: "rpt-stop" },
+      { title: "Tỷ lệ máy chạy", href: "/reports/machine-running-rate", icon: Activity, permission: "rpt-stop" },
+      { title: "Báo cáo chỉ số OEE", href: "/reports/oee-report", icon: TrendingUp, permission: "rpt-oee" },
     ],
   },
   {
@@ -104,8 +107,8 @@ const modules: NavModule[] = [
     icon: LineChart,
     color: "bg-teal-500",
     items: [
-      { title: "Phân tích hoạt động máy", href: "/reports/machine-activity-analysis", icon: Activity },
-      { title: "Phân tích OEE/A", href: "/reports/oee-a-analysis", icon: TrendingUp },
+      { title: "Phân tích hoạt động máy", href: "/reports/machine-activity-analysis", icon: Activity, permission: "rpt-oee" },
+      { title: "Phân tích OEE/A", href: "/reports/oee-a-analysis", icon: TrendingUp, permission: "rpt-oee" },
     ],
   },
   {
@@ -114,9 +117,9 @@ const modules: NavModule[] = [
     icon: Settings,
     color: "bg-blue-500",
     items: [
-      { title: "Tạo tài khoản người dùng", href: "/system/users", icon: Users },
-      { title: "Phân quyền người dùng", href: "/system/permissions", icon: Shield },
-      { title: "Cài đặt hệ thống", href: "/system/settings", icon: Settings },
+      { title: "Tạo tài khoản người dùng", href: "/system/users", icon: Users, permission: "sys-view" },
+      { title: "Phân quyền người dùng", href: "/system/permissions", icon: Shield, permission: "sys-perm" },
+      { title: "Cài đặt hệ thống", href: "/system/settings", icon: Settings, permission: "sys-settings" },
     ],
   },
   {
@@ -125,16 +128,33 @@ const modules: NavModule[] = [
     icon: Settings,
     color: "bg-slate-500",
     items: [
-      { title: "General", href: "/system/settings/general", icon: Sliders },
-      { title: "DataHub", href: "/system/settings/datahub", icon: Radio },
+      { title: "General", href: "/system/settings/general", icon: Sliders, permission: "sys-settings" },
+      { title: "DataHub", href: "/system/settings/datahub", icon: Radio, permission: "sys-settings" },
     ],
   },
 ]
 
 export function Sidebar() {
   const pathname = usePathname()
+  const { hasPermission } = usePermissions()
   const [searchQuery, setSearchQuery] = useState("")
   const [expandedModules, setExpandedModules] = useState<string[]>(["dashboard", "master-data", "production", "reports", "analysis", "settings"])
+
+  const visibleModules = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return modules
+      .map((m) => ({
+        ...m,
+        items: m.items.filter((item) => {
+          if (item.permission && !hasPermission(item.permission)) return false
+          if (!q) return true
+          const titleMatch = item.title.toLowerCase().includes(q)
+          const hrefMatch = item.href.toLowerCase().includes(q)
+          return titleMatch || hrefMatch
+        }),
+      }))
+      .filter((m) => m.items.length > 0)
+  }, [hasPermission, searchQuery])
 
   const toggleModule = (moduleId: string) => {
     setExpandedModules((prev) =>
@@ -155,7 +175,7 @@ export function Sidebar() {
   }
 
   // Auto-expand active module
-  const activeModuleId = modules.find((m) => isModuleActive(m))?.id
+  const activeModuleId = visibleModules.find((m) => isModuleActive(m))?.id
   if (activeModuleId && !expandedModules.includes(activeModuleId)) {
     setExpandedModules((prev) => [...prev, activeModuleId])
   }
@@ -186,7 +206,7 @@ export function Sidebar() {
       {/* Navigation Modules */}
       <nav className="flex-1 overflow-y-auto px-2 pb-4">
         <div className="space-y-1">
-          {modules.map((module) => {
+          {visibleModules.map((module) => {
             const isExpanded = expandedModules.includes(module.id)
             const isActive = isModuleActive(module)
             const ModuleIcon = module.icon

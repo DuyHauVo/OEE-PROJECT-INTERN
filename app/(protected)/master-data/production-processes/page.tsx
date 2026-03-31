@@ -7,6 +7,7 @@ import { DataTable, StatusBadge, type Column } from "@/components/oee/data-table
 import { FormDialog, type FormField } from "@/components/oee/form-dialog"
 import { DeleteDialog } from "@/components/oee/delete-dialog"
 import { FileText } from "lucide-react"
+import { usePermissions } from "@/features/auth/hooks/usePermissions"
 
 interface ProductionProcess {
   id: string
@@ -59,6 +60,10 @@ const columns: Column<ProductionProcess>[] = [
 
 export default function ProductionProcessesPage() {
   const { data: products = [] } = useProducts()
+  const { hasPermission } = usePermissions()
+  const canEdit = hasPermission("md-edit")
+  const canDelete = hasPermission("md-delete")
+  const canViewMd = hasPermission("md-view")
   const [processes, setProcesses] = useState<ProductionProcess[]>(initialProcesses)
 
   const formFields: FormField[] = useMemo(
@@ -181,9 +186,11 @@ export default function ProductionProcessesPage() {
           columns={columns}
           data={processes}
           searchPlaceholder="Tìm kiếm theo tên hoặc mã quy trình..."
-          onAdd={handleAdd}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
+          onAdd={canEdit ? handleAdd : undefined}
+          onEdit={canEdit ? handleEdit : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          allowImport={canEdit}
+          allowExport={canViewMd}
           exportFileName="quy_trinh_san_xuat"
           displayKey="name"
           secondaryKey="productCode"

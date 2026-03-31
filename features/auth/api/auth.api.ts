@@ -11,6 +11,8 @@ export interface AuthUser {
   email: string
   authority: string
   tenantId?: string
+  roleId?: string
+  permissions?: string[]
 }
 
 export interface AuthResponse {

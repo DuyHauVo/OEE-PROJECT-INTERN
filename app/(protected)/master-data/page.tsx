@@ -36,6 +36,7 @@ import {
   Wrench,
   FileText,
 } from "lucide-react"
+import { usePermissions } from "@/features/auth/hooks/usePermissions"
 
 interface Process {
   id: string
@@ -359,6 +360,10 @@ export default function MasterDataPage() {
   const createScheduleMut = useCreateWorkScheduleMutation()
   const updateScheduleMut = useUpdateWorkScheduleMutation()
   const deleteScheduleMut = useDeleteWorkScheduleMutation()
+  const { hasPermission } = usePermissions()
+  const canEdit = hasPermission("md-edit")
+  const canDelete = hasPermission("md-delete")
+  const canViewMd = hasPermission("md-view")
 
   const [activeTab, setActiveTab] = useState<TabType>("equipment")
   const [equipment, setEquipment] = useState<Equipment[]>([])
@@ -951,9 +956,11 @@ export default function MasterDataPage() {
                   columns={getCurrentColumns() as any}
                   data={getCurrentData()}
                   searchPlaceholder={`Tìm kiếm theo tên hoặc mã...`}
-                  onAdd={handleAdd}
-                  onEdit={handleEdit}
-                  onDelete={handleDelete}
+                  onAdd={canEdit ? handleAdd : undefined}
+                  onEdit={canEdit ? handleEdit : undefined}
+                  onDelete={canDelete ? handleDelete : undefined}
+                  allowImport={canEdit}
+                  allowExport={canViewMd}
                   displayKey="name"
                   secondaryKey="code"
                 />

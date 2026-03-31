@@ -31,6 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Calendar } from "lucide-react"
+import { usePermissions } from "@/features/auth/hooks/usePermissions"
 import type { WorkDayOfWeek, WorkSchedule } from "@/lib/types"
 import { WORK_DAY_OF_WEEK_VALUES } from "@/lib/types"
 
@@ -72,6 +73,10 @@ export default function WorkSchedulesPage() {
   const createMut = useCreateWorkScheduleMutation()
   const updateMut = useUpdateWorkScheduleMutation()
   const deleteMut = useDeleteWorkScheduleMutation()
+  const { hasPermission } = usePermissions()
+  const canEdit = hasPermission("md-edit")
+  const canDelete = hasPermission("md-delete")
+  const canViewMd = hasPermission("md-view")
 
   const shiftLabelById = useMemo(() => {
     const m = new Map<string, string>()
@@ -247,9 +252,11 @@ export default function WorkSchedulesPage() {
           columns={columns}
           data={items}
           searchPlaceholder="Tìm kiếm theo tên hoặc mã lịch..."
-          onAdd={handleAdd}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
+          onAdd={canEdit ? handleAdd : undefined}
+          onEdit={canEdit ? handleEdit : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          allowImport={canEdit}
+          allowExport={canViewMd}
           exportFileName="lich_lam_viec"
           displayKey="name"
           secondaryKey="code"

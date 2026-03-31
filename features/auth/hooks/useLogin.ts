@@ -23,6 +23,8 @@ export function useLogin() {
           email: user.email || '',
           authority: user.authority || '',
           tenantId: user.tenantId,
+          roleId: user.roleId,
+          permissions: Array.isArray(user.permissions) ? user.permissions : [],
         },
         token
       )

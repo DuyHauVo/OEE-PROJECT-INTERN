@@ -34,8 +34,8 @@ interface AreaTableProps {
   selectedIds: Set<string>
   onToggleRow: (id: string, checked: boolean) => void
   onToggleAllVisible: (checked: boolean) => void
-  onEdit: (area: AreaNode) => void
-  onDelete: (area: AreaNode) => void
+  onEdit?: (area: AreaNode) => void
+  onDelete?: (area: AreaNode) => void
 }
 
 export function AreaTable({
@@ -144,24 +144,32 @@ export function AreaTable({
                     {parentName(area.parentId)}
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-violet-600"
-                        onClick={() => onEdit(area)}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-red-600"
-                        onClick={() => onDelete(area)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
+                    {(onEdit || onDelete) ? (
+                      <div className="flex justify-end gap-1">
+                        {onEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-violet-600"
+                            onClick={() => onEdit(area)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        )}
+                        {onDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-red-600"
+                            onClick={() => onDelete(area)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground text-xs">—</span>
+                    )}
                   </TableCell>
                 </TableRow>
               )

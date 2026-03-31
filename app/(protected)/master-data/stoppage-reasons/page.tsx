@@ -14,6 +14,7 @@ import {
 import { useAssets } from "@/features/asset/hooks/useAssets"
 import type { StoppageReason } from "@/lib/types"
 import { AlertTriangle } from "lucide-react"
+import { usePermissions } from "@/features/auth/hooks/usePermissions"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
@@ -83,6 +84,10 @@ export default function StoppageReasonsPage() {
   const createMutation = useCreateStoppageReasonMutation()
   const updateMutation = useUpdateStoppageReasonMutation()
   const deleteMutation = useDeleteStoppageReasonMutation()
+  const { hasPermission } = usePermissions()
+  const canEdit = hasPermission("md-edit")
+  const canDelete = hasPermission("md-delete")
+  const canViewMd = hasPermission("md-view")
 
   const assetMap = useMemo(() => {
     const m = new Map<string, string>()
@@ -235,9 +240,11 @@ export default function StoppageReasonsPage() {
           columns={columns(assetMap)}
           data={reasons}
           searchPlaceholder="Tìm theo tên hoặc mã..."
-          onAdd={handleAdd}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
+          onAdd={canEdit ? handleAdd : undefined}
+          onEdit={canEdit ? handleEdit : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          allowImport={canEdit}
+          allowExport={canViewMd}
           exportFileName="stoppage_reasons"
           displayKey="name"
           secondaryKey="code"
