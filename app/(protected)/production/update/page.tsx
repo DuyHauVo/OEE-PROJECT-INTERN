@@ -78,7 +78,7 @@ export default function ProductionUpdatePage() {
   // List view state
   const [filterTaskCode, setFilterTaskCode] = useState("")
   const [filterEquipment, setFilterEquipment] = useState("all")
-  const [filterStatus, setFilterStatus] = useState("all")
+  const [filterStatus, setFilterStatus] = useState("in-progress")
   // Detail modal state
   const [detailDialogOpen, setDetailDialogOpen] = useState(false)
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
@@ -256,7 +256,7 @@ export default function ProductionUpdatePage() {
                   </SelectContent>
                 </Select>
               ) : (
-                <Input className="w-full sm:w-40 min-h-11" value="Tất cả" readOnly />
+                <Input className="w-full sm:w-40 min-h-11" value="Đang chạy" readOnly />
               )}
             </div>
 
@@ -271,7 +271,7 @@ export default function ProductionUpdatePage() {
                 onClick={() => {
                   setFilterTaskCode("")
                   setFilterEquipment("all")
-                  setFilterStatus("all")
+                  setFilterStatus("in-progress")
                 }}
               >
                 <RefreshCw className="h-4 w-4" />
