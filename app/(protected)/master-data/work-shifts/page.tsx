@@ -8,6 +8,7 @@ import {
   useWorkShiftsQuery,
 } from "@/features/work-shifts/hooks/useWorkShifts"
 import type { CreateWorkShiftDto } from "@/features/work-shifts/api/work-shifts.api"
+import { useBreakTimeValidation } from "@/features/work-shifts/hooks/useBreakTimeValidation"
 import { MasterDataLayout } from "@/components/oee/master-data-layout"
 import { DataTable, type Column } from "@/components/oee/data-table"
 import { DeleteDialog } from "@/components/oee/delete-dialog"
@@ -123,6 +124,13 @@ function ShiftDialog({
     }
   }, [open, initial])
 
+  const { isValid, error } = useBreakTimeValidation(
+    form.startTime,
+    form.endTime,
+    form.breakTimes
+  )
+
+  // Reset when dialog opens
   const handleOpenChange = (v: boolean) => {
     onOpenChange(v)
   }
@@ -349,6 +357,9 @@ function ShiftDialog({
                 Thêm thời gian nghỉ
               </Button>
             </div>
+            {error && (
+              <p className="text-xs text-destructive mt-1.5">{error}</p>
+            )}
           </div>
 
           {/* Row 4: Status */}
@@ -391,6 +402,7 @@ function ShiftDialog({
           </Button>
           <Button
             onClick={handleSubmit}
+            disabled={!isValid || !form.code.trim() || !form.name.trim() || !form.startTime || !form.endTime}
             className="gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             <Save className="h-4 w-4" />
