@@ -9,7 +9,7 @@ import {
   assignmentsApi,
   toProductionAssignment,
 } from "@/features/production/api/assignments.api"
-import { ASSIGNMENTS_QUERY_KEY } from "@/features/production/hooks/useAssignmentsApi"
+import { useStartProductionMutation } from "@/features/production/hooks/useProductionLogs"
 import { useProductionStore } from "@/features/production/store/production.store"
 import { TaskDetailModal } from "@/components/oee/task-detail-modal"
 import { StartSuccessDialog } from "@/components/oee/start-success-dialog"
@@ -58,6 +58,7 @@ export default function TaskSelectionPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { updateTask, updateProductionData } = useAssignments()
+  const startProductionMutation = useStartProductionMutation()
   const productionStore = useProductionStore()
   const { data: equipment = [] } = useAssets()
   const { data: stoppageReasons = [] } = useStoppageReasons()
@@ -278,15 +279,20 @@ export default function TaskSelectionPage() {
     setStartDialogOpen(true)
   }
 
-  // Confirm start production
-  const confirmStartProduction = () => {
+  /** Gọi API POST /production-logs/start — tạo nhật ký, cập nhật assignment IN_PROGRESS, chốt startCounter (TB) trên server */
+  const confirmStartProduction = async () => {
     if (!selectedTask) return
-    updateTask(selectedTask.id, { status: "in-progress" })
-    void queryClient.invalidateQueries({ queryKey: ASSIGNMENTS_QUERY_KEY })
-    void queryClient.invalidateQueries({ queryKey: ["assignments", "production-start"] })
-    setSelectedTask({ ...selectedTask, status: "in-progress" })
-    setStartDialogOpen(false)
-    setSuccessDialogOpen(true)
+    try {
+      await startProductionMutation.mutateAsync({
+        assignmentId: selectedTask.id,
+      })
+      setSelectedTask((prev) => (prev ? { ...prev, status: "in-progress" } : null))
+      setStartDialogOpen(false)
+      setViewDialogOpen(false)
+      setSuccessDialogOpen(true)
+    } catch {
+      // toast lỗi đã có trong mutation
+    }
   }
 
   // Open update dialog from success dialog
@@ -511,7 +517,7 @@ export default function TaskSelectionPage() {
   const getActionButton = (task: Task) => (
     <Button
       size="sm"
-      className="bg-blue-600 hover:bg-blue-700 text-white gap-1"
+      className="bg-blue-600 hover:bg-blue-700 text-white gap-1 min-h-10 w-full sm:w-auto touch-manipulation"
       onClick={() => handleStart(task)}
     >
       <Play className="h-3 w-3" />
@@ -524,24 +530,24 @@ export default function TaskSelectionPage() {
 
   return (
     <>
-    <div className="space-y-4">
+    <div className="space-y-4 px-1 sm:px-0 max-w-full min-w-0">
         {/* Header */}
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Bắt đầu sản xuất</h1>
-            <p className="text-sm text-slate-500 mt-1">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 leading-tight">Bắt đầu sản xuất</h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1 break-words">
               Operator Interface • {currentShift} • {now.toISOString().split("T")[0]}
             </p>
           </div>
         </div>
 
         {/* Filter Section */}
-        <Card className="p-4">
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 items-end">
+        <Card className="p-3 sm:p-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
             <div>
               <label className="text-xs font-semibold text-slate-600 uppercase">Mã Thiết Bị</label>
               <Select value={equipmentFilter} onValueChange={setEquipmentFilter}>
-                <SelectTrigger className="mt-1.5">
+                <SelectTrigger className="mt-1.5 min-h-11 w-full text-base sm:text-sm">
                   <SelectValue placeholder="Tất cả" />
                 </SelectTrigger>
                 <SelectContent>
@@ -556,7 +562,7 @@ export default function TaskSelectionPage() {
             <div>
               <label className="text-xs font-semibold text-slate-600 uppercase">Công Đoạn</label>
               <Select value={processFilter} onValueChange={setProcessFilter}>
-                <SelectTrigger className="mt-1.5">
+                <SelectTrigger className="mt-1.5 min-h-11 w-full text-base sm:text-sm">
                   <SelectValue placeholder="Tất cả" />
                 </SelectTrigger>
                 <SelectContent>
@@ -574,7 +580,7 @@ export default function TaskSelectionPage() {
                 placeholder="Tìm mã JOB..."
                 value={taskCodeFilter}
                 onChange={(e) => setTaskCodeFilter(e.target.value)}
-                className="mt-1.5"
+                className="mt-1.5 min-h-11 text-base sm:text-sm"
               />
             </div>
 
@@ -584,7 +590,7 @@ export default function TaskSelectionPage() {
                 type="date"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="mt-1.5"
+                className="mt-1.5 min-h-11 w-full"
               />
             </div>
 
@@ -594,14 +600,14 @@ export default function TaskSelectionPage() {
                 type="date"
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
-                className="mt-1.5"
+                className="mt-1.5 min-h-11 w-full"
               />
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2 w-full sm:min-w-0">
               <Button
                 type="button"
-                className="bg-blue-600 hover:bg-blue-700 text-white flex-1 gap-1"
+                className="bg-blue-600 hover:bg-blue-700 text-white flex-1 gap-1 min-h-11"
                 onClick={() => {
                   void queryClient.invalidateQueries({ queryKey: ["assignments", "production-start"] })
                 }}
@@ -611,7 +617,7 @@ export default function TaskSelectionPage() {
               </Button>
               <Button 
                 variant="outline" 
-                className="gap-1"
+                className="gap-1 min-h-11 flex-1 sm:flex-initial"
                 type="button"
                 onClick={() => {
                   const today = format(new Date(), "yyyy-MM-dd")
@@ -630,11 +636,11 @@ export default function TaskSelectionPage() {
         </Card>
 
         {/* Task List Header */}
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-slate-900">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-base sm:text-lg font-semibold text-slate-900">
             Danh sách nhiệm vụ ({filteredTasks.length})
           </h2>
-          <div className="flex gap-1">
+          <div className="flex gap-1 shrink-0">
             <Button 
               size="icon" 
               variant={viewMode === "list" ? "default" : "outline"}
@@ -654,8 +660,8 @@ export default function TaskSelectionPage() {
 
         {/* Task List - Table View */}
         {viewMode === "list" && (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
+        <Card className="overflow-x-auto min-w-0 touch-pan-x">
+          <table className="w-full text-sm min-w-[800px]">
             <thead>
               <tr className="border-b bg-slate-50">
                 <th className="px-4 py-3 text-left font-semibold text-slate-600 text-xs uppercase">STT</th>
@@ -742,7 +748,7 @@ export default function TaskSelectionPage() {
 
         {/* Task List - Grid View */}
         {viewMode === "grid" && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
           {assignmentsLoading ? (
             <div className="col-span-full py-12 text-center text-slate-500">
               Đang tải danh sách...
@@ -823,7 +829,7 @@ export default function TaskSelectionPage() {
     </div>
       {/* View Dialog (Figure 1 & 2) */}
       <Dialog open={viewDialogOpen} onOpenChange={setViewDialogOpen}>
-        <DialogContent className="sm:max-w-lg p-0 overflow-hidden">
+        <DialogContent className="!max-w-[min(32rem,calc(100vw-1rem))] max-h-[min(90vh,100dvh)] overflow-y-auto p-0 overflow-x-hidden">
           <DialogHeader className="bg-slate-700 text-white px-6 py-4">
             <DialogTitle className="text-base font-semibold">
               Chi tiết: {selectedTask?.jobId}
@@ -833,10 +839,10 @@ export default function TaskSelectionPage() {
             </DialogDescription>
           </DialogHeader>
           
-          <div className="p-6 space-y-6">
+          <div className="p-4 sm:p-6 space-y-4 sm:space-y-6 max-h-[min(85vh,100dvh)] overflow-y-auto">
             <div>
               <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-4">Thông tin nhiệm vụ</h3>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <div>
                   <p className="text-xs text-slate-500 uppercase">Mã nhiệm vụ</p>
                   <p className="text-sm font-semibold text-blue-600">{selectedTask?.jobId}</p>
@@ -895,20 +901,20 @@ export default function TaskSelectionPage() {
             )}
 
             {/* Footer buttons */}
-            <div className="flex justify-end gap-3 pt-2 border-t">
-              <Button variant="outline" onClick={() => setViewDialogOpen(false)}>
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3 pt-2 border-t">
+              <Button variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => setViewDialogOpen(false)}>
                 Hủy
               </Button>
               {selectedTask?.status === "pending" && (
                 <Button 
-                  className="bg-blue-600 hover:bg-blue-700 text-white gap-2"
+                  className="bg-blue-600 hover:bg-blue-700 text-white gap-2 min-h-11 w-full sm:w-auto touch-manipulation"
+                  disabled={startProductionMutation.isPending}
                   onClick={() => {
-                    setViewDialogOpen(false)
-                    confirmStartProduction()
+                    void confirmStartProduction()
                   }}
                 >
-                  <Play className="h-4 w-4" />
-                  Bắt đầu sản xuất
+                  <Play className="h-4 w-4 shrink-0" />
+                  {startProductionMutation.isPending ? "Đang xử lý..." : "Bắt đầu sản xuất"}
                 </Button>
               )}
             </div>
@@ -921,7 +927,8 @@ export default function TaskSelectionPage() {
         task={selectedTask || null}
         open={startDialogOpen}
         onOpenChange={setStartDialogOpen}
-        onStartProduction={confirmStartProduction}
+        onStartProduction={() => void confirmStartProduction()}
+        loading={startProductionMutation.isPending}
       />
 
       {/* Success Notification Dialog */}

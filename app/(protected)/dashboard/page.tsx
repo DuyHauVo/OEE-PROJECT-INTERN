@@ -73,8 +73,8 @@ function MachineCard({ machine }: { machine: DashboardMachine }) {
   const statusLabel = (() => {
     switch (machine.status) {
       case "running": return `RUN – ${displayTime}`
-      case "idle":    return `IDLE – ${displayTime}${machine.alert ? ` | Lý do: ${machine.alert}` : " | Lý do: Chờ phôi WIP"}`
-      case "error":   return `ERROR – ${displayTime} | Lý do: ${machine.alert || "Lỗi máy"}`
+      case "idle":    return `IDLE – ${displayTime}${machine.alert ? ` | Lý do: ${machine.alert}` : ""}`
+      case "error":   return `ERROR – ${displayTime} | Lý do: ${machine.alert || ""}`
       default:        return "PENDING"
     }
   })()

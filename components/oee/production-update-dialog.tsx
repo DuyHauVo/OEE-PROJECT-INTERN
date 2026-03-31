@@ -53,6 +53,9 @@ interface ProductionUpdateDialogProps {
 
 const iotStoppageIntervals = ["06:12 – 06:28", "07:45 – 07:52", "09:03 – 09:34"]
 
+/** Poll machine operation / telemetry — mỗi 5 giờ (trước đây 10s) */
+const MACHINE_OPERATION_REFETCH_MS = 5 * 60 * 60 * 1000
+
 const clampInt = (value: unknown, fallback = 0) => {
   const n = typeof value === "number" ? value : parseInt(String(value ?? ""), 10)
   if (!Number.isFinite(n)) return fallback
@@ -144,7 +147,8 @@ export function ProductionUpdateDialog({
     enabled: Boolean(open && selectedTask?.id && !readOnly && initialData?.logStatus !== "COMPLETED"),
     queryFn: () =>
       oeeTelemetryApi.getMachineOperationByAssignment(selectedTask!.id),
-    refetchInterval: open ? 10_000 : false,
+    refetchInterval: open ? MACHINE_OPERATION_REFETCH_MS : false,
+    staleTime: MACHINE_OPERATION_REFETCH_MS - 60_000,
   })
 
   const op = operationQuery.data
@@ -361,26 +365,32 @@ export function ProductionUpdateDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-6xl max-h-[95vh] overflow-y-auto p-0">
-        <DialogHeader className="bg-slate-800 text-white px-6 py-3 sticky top-0 z-10">
-          <div className="flex items-center gap-4 w-full justify-between">
-            <div className="flex items-center gap-4">
-              <button onClick={() => onOpenChange(false)} className="text-slate-300 hover:text-white flex items-center gap-1 text-sm">
-                <ArrowLeft className="h-4 w-4" />
+      <DialogContent className="!max-w-[min(72rem,calc(100vw-1rem))] w-full max-h-[min(95vh,100dvh)] overflow-y-auto overflow-x-hidden p-0 gap-0 sm:rounded-lg">
+        <DialogHeader className="bg-slate-800 text-white px-4 py-3 sm:px-6 sticky top-0 z-10 shrink-0">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4 w-full">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 min-w-0">
+              <button
+                type="button"
+                onClick={() => onOpenChange(false)}
+                className="text-slate-300 hover:text-white flex items-center gap-1 text-xs sm:text-sm shrink-0"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" />
                 Chọn Nhiệm Vụ SX
               </button>
-              <span className="text-slate-400">/</span>
-              <DialogTitle className="font-medium text-white m-0">Cập Nhật Sản Xuất</DialogTitle>
+              <span className="hidden sm:inline text-slate-400">/</span>
+              <DialogTitle className="font-medium text-white m-0 text-base sm:text-lg leading-tight break-words">
+                Cập Nhật Sản Xuất
+              </DialogTitle>
             </div>
-            <Badge className="bg-blue-600 text-white font-mono">{selectedTask.jobId}</Badge>
+            <Badge className="bg-blue-600 text-white font-mono shrink-0 self-start max-w-full truncate">{selectedTask.jobId}</Badge>
           </div>
-          <DialogDescription className="text-slate-400 mt-2">
+          <DialogDescription className="text-slate-400 mt-2 text-left text-xs sm:text-sm">
             Cập nhật tiến độ sản xuất, số lượng lỗi, và nguyên nhân dừng máy
           </DialogDescription>
         </DialogHeader>
 
-        <div className="p-6 space-y-6">
-          <div className="flex items-center justify-between">
+        <div className="p-4 sm:p-6 space-y-4 sm:space-y-6 pb-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Badge variant="outline" className={cn("gap-1", isPaused ? "border-amber-400 bg-amber-50 text-amber-700" : "border-green-400 bg-green-50 text-green-700")}>
               <span className={cn("w-2 h-2 rounded-full", isPaused ? "bg-amber-500" : "bg-green-500 animate-pulse")} />
               {isPaused ? "Tạm dừng" : "Đang gia công"}
@@ -388,21 +398,21 @@ export function ProductionUpdateDialog({
             <Badge variant="outline" className="font-mono">{formatTime(runSeconds)}</Badge>
           </div>
 
-          <div className="grid grid-cols-4 gap-4">
-            <div><Label className="text-xs text-slate-500">Mã thiết bị</Label><Input value={selectedTask.equipmentName} readOnly className="mt-1 bg-slate-700 text-white border-slate-600" /></div>
-            <div><Label className="text-xs text-slate-500">Mã nhiệm vụ</Label><Input value={selectedTask.jobId} readOnly className="mt-1 bg-blue-600 text-white border-blue-500" /></div>
-            <div><Label className="text-xs text-slate-500">Mã sản phẩm</Label><Input value={selectedTask.productCode} readOnly className="mt-1 bg-slate-700 text-white border-slate-600" /></div>
-            <div><Label className="text-xs text-slate-500">Sản lượng mục tiêu</Label><Input value={selectedTask.targetQuantity} readOnly className="mt-1 bg-slate-100" /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+            <div><Label className="text-xs text-slate-500">Mã thiết bị</Label><Input value={selectedTask.equipmentName} readOnly className="mt-1 bg-slate-700 text-white border-slate-600 min-h-11 text-base sm:text-sm" /></div>
+            <div><Label className="text-xs text-slate-500">Mã nhiệm vụ</Label><Input value={selectedTask.jobId} readOnly className="mt-1 bg-blue-600 text-white border-blue-500 min-h-11 text-base sm:text-sm" /></div>
+            <div><Label className="text-xs text-slate-500">Mã sản phẩm</Label><Input value={selectedTask.productCode} readOnly className="mt-1 bg-slate-700 text-white border-slate-600 min-h-11 text-base sm:text-sm" /></div>
+            <div><Label className="text-xs text-slate-500">Sản lượng mục tiêu</Label><Input value={selectedTask.targetQuantity} readOnly className="mt-1 bg-slate-100 min-h-11 text-base sm:text-sm" /></div>
           </div>
 
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
             <div><Label className="text-xs text-slate-500">Sản lượng cộng dồn</Label><Input type="number" value={updateForm.cumulativeQuantity} onChange={(e) => handleCumulativeChange(e.target.value)} className="mt-1" readOnly={readOnly} /></div>
             <div><Label className="text-xs text-slate-500">SL chênh lệch</Label><Input readOnly className="mt-1 bg-slate-100" value={differenceQuantity} /></div>
             <div><Label className="text-xs text-slate-500">TG chờ</Label><div className="mt-1 text-center py-2 rounded-md font-mono font-bold border bg-amber-100 text-amber-700 border-amber-300">{formatTime(waitSeconds)}</div></div>
             <div><Label className="text-xs text-slate-500">Tổng TG chạy</Label><div className="mt-1 bg-green-600 text-white text-center py-2 rounded-md font-mono font-bold">{formatTime(runSeconds)}</div></div>
           </div>
 
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
             <div>
               <Label className="text-xs text-slate-500">Tổng SL NG</Label>
               <Input readOnly className="mt-1 bg-slate-100 font-semibold text-slate-900" value={updateForm.ngQuantity} />
@@ -433,17 +443,17 @@ export function ProductionUpdateDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <OEEMetricsCard label="OEE Tổng Thể" value={oeeMetrics.oee} unit="%" type="oee" target={85} />
             <OEEMetricsCard label="Tỷ Lệ Sẵn Sàng (A)" value={oeeMetrics.availability} unit="%" type="availability" target={85} />
             <OEEMetricsCard label="Hiệu Suất (P)" value={oeeMetrics.performance} unit="%" type="performance" target={90} />
             <OEEMetricsCard label="Chất Lượng (Q)" value={oeeMetrics.quality} unit="%" type="quality" target={98} />
           </div>
 
-          <div className="grid grid-cols-2 gap-6">
-            <Card className="p-4">
-              <h3 className="font-semibold text-center mb-4">Cập nhật NG</h3>
-              <div className="grid grid-cols-2 gap-4 mb-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 min-w-0">
+            <Card className="p-3 sm:p-4 min-w-0 overflow-hidden">
+              <h3 className="font-semibold text-center mb-4 text-sm sm:text-base">Cập nhật NG</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-4">
                 <div><Label className="text-xs">Số lượng NG</Label><Input type="number" placeholder="Nhập số lượng" value={ngEntryForm.quantity} onChange={(e) => setNgEntryForm((f) => ({ ...f, quantity: e.target.value }))} className="mt-1" readOnly={readOnly} /></div>
                 <div>
                   <Label className="text-xs">Nguyên nhân NG</Label>
@@ -468,15 +478,15 @@ export function ProductionUpdateDialog({
                   <Plus className="h-4 w-4" />Thêm mới
                 </Button>
               </div>
-              <div className="border rounded-lg overflow-hidden">
-                <table className="w-full text-xs">
+              <div className="border rounded-lg overflow-x-auto -mx-1 px-1">
+                <table className="w-full text-xs min-w-[280px]">
                   <thead className="bg-slate-50">
                     <tr>
-                      <th className="px-3 py-2 text-left">STT</th>
-                      <th className="px-3 py-2 text-left">Thời gian</th>
-                      <th className="px-3 py-2 text-left">Số lượng</th>
-                      <th className="px-3 py-2 text-left">Nguyên nhân</th>
-                      <th className="px-3 py-2 text-right"></th>
+                      <th className="px-2 sm:px-3 py-2 text-left whitespace-nowrap">STT</th>
+                      <th className="px-2 sm:px-3 py-2 text-left whitespace-nowrap">Thời gian</th>
+                      <th className="px-2 sm:px-3 py-2 text-left whitespace-nowrap">SL</th>
+                      <th className="px-2 sm:px-3 py-2 text-left min-w-[100px]">Nguyên nhân</th>
+                      <th className="px-2 sm:px-3 py-2 text-right"></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -487,10 +497,10 @@ export function ProductionUpdateDialog({
                     )}
                     {ngEntries.map((entry, idx) => (
                       <tr key={entry.id} className="border-t">
-                        <td className="px-3 py-2">{idx + 1}</td>
-                        <td className="px-3 py-2">{entry.time}</td>
-                        <td className="px-3 py-2">{entry.quantity}</td>
-                        <td className="px-3 py-2">{entry.reason}</td>
+                        <td className="px-2 sm:px-3 py-2">{idx + 1}</td>
+                        <td className="px-2 sm:px-3 py-2 whitespace-nowrap">{entry.time}</td>
+                        <td className="px-2 sm:px-3 py-2">{entry.quantity}</td>
+                        <td className="px-2 sm:px-3 py-2 break-words max-w-[140px] sm:max-w-none">{entry.reason}</td>
                         <td className="px-3 py-2 text-right">
                           <Button
                             type="button"
@@ -510,9 +520,9 @@ export function ProductionUpdateDialog({
               </div>
             </Card>
 
-            <Card className="p-4">
-              <h3 className="font-semibold text-center mb-4">Nguyên nhân ngừng máy</h3>
-              <div className="grid grid-cols-2 gap-4 mb-4">
+            <Card className="p-3 sm:p-4 min-w-0 overflow-hidden">
+              <h3 className="font-semibold text-center mb-4 text-sm sm:text-base">Nguyên nhân ngừng máy</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-4">
                 <div>
                   <Label className="text-xs">Khoảng dừng (IoT)</Label>
                   {isHydrated ? (
@@ -557,15 +567,15 @@ export function ProductionUpdateDialog({
                   <Plus className="h-4 w-4" />Thêm mới
                 </Button>
               </div>
-              <div className="border rounded-lg overflow-hidden">
-                <table className="w-full text-xs">
+              <div className="border rounded-lg overflow-x-auto -mx-1 px-1">
+                <table className="w-full text-xs min-w-[300px]">
                   <thead className="bg-slate-50">
                     <tr>
-                      <th className="px-3 py-2 text-left">STT</th>
-                      <th className="px-3 py-2 text-left">Thời gian khai báo</th>
-                      <th className="px-3 py-2 text-left">Khoảng dừng</th>
-                      <th className="px-3 py-2 text-left">Nguyên nhân</th>
-                      <th className="px-3 py-2 text-right"></th>
+                      <th className="px-2 sm:px-3 py-2 text-left whitespace-nowrap">STT</th>
+                      <th className="px-2 sm:px-3 py-2 text-left whitespace-nowrap">TG khai báo</th>
+                      <th className="px-2 sm:px-3 py-2 text-left">Khoảng dừng</th>
+                      <th className="px-2 sm:px-3 py-2 text-left min-w-[80px]">Nguyên nhân</th>
+                      <th className="px-2 sm:px-3 py-2 text-right"></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -576,10 +586,10 @@ export function ProductionUpdateDialog({
                     )}
                     {stoppageEntries.map((entry, idx) => (
                       <tr key={entry.id} className="border-t">
-                        <td className="px-3 py-2">{idx + 1}</td>
-                        <td className="px-3 py-2">{entry.time}</td>
-                        <td className="px-3 py-2">{entry.interval}</td>
-                        <td className="px-3 py-2">{entry.reason}</td>
+                        <td className="px-2 sm:px-3 py-2">{idx + 1}</td>
+                        <td className="px-2 sm:px-3 py-2 whitespace-nowrap">{entry.time}</td>
+                        <td className="px-2 sm:px-3 py-2 break-words max-w-[120px]">{entry.interval}</td>
+                        <td className="px-2 sm:px-3 py-2 break-words">{entry.reason}</td>
                         <td className="px-3 py-2 text-right">
                           <Button
                             type="button"
@@ -600,45 +610,45 @@ export function ProductionUpdateDialog({
             </Card>
           </div>
 
-          <div className="flex items-center justify-between border-t pt-4">
-            <div className="flex gap-2">
-              <Button variant="outline" className="gap-2" onClick={() => void handlePauseToggle()} disabled={readOnly || isSubmitting}>
-                {isPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+          <div className="flex flex-col gap-4 border-t pt-4 sm:flex-row sm:items-stretch sm:justify-between sm:gap-3">
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" className="gap-2 min-h-11 flex-1 sm:flex-initial" onClick={() => void handlePauseToggle()} disabled={readOnly || isSubmitting}>
+                {isPaused ? <Play className="h-4 w-4 shrink-0" /> : <Pause className="h-4 w-4 shrink-0" />}
                 {isPaused ? "Tiếp tục" : "Tạm dừng"}
               </Button>
               {!readOnly && (
                 <Button
                   type="button"
                   variant="outline"
-                  className="gap-2 border-red-200 bg-red-50 text-red-700 hover:bg-red-100 hover:text-red-800"
+                  className="gap-2 border-red-200 bg-red-50 text-red-700 hover:bg-red-100 hover:text-red-800 min-h-11 flex-1 sm:flex-initial"
                   onClick={() => {}}
                   disabled={isSubmitting}
                 >
-                  <AlertTriangle className="h-4 w-4" />
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
                   Gọi sự cố
                 </Button>
               )}
             </div>
             {!readOnly ? (
-              <div className="flex gap-2">
-                <Button className="bg-orange-500 hover:bg-orange-600 text-white gap-2" onClick={handleSaveClick} disabled={isSubmitting}>
-                  <Save className="h-4 w-4" />
+              <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                <Button className="bg-orange-500 hover:bg-orange-600 text-white gap-2 min-h-11 w-full sm:w-auto" onClick={handleSaveClick} disabled={isSubmitting}>
+                  <Save className="h-4 w-4 shrink-0" />
                   Lưu cập nhật
                 </Button>
-                <Button className="bg-green-600 hover:bg-green-700 text-white gap-2" onClick={openCompleteConfirm} disabled={isSubmitting}>
-                  <Square className="h-4 w-4" />
+                <Button className="bg-green-600 hover:bg-green-700 text-white gap-2 min-h-11 w-full sm:w-auto" onClick={openCompleteConfirm} disabled={isSubmitting}>
+                  <Square className="h-4 w-4 shrink-0" />
                   Hoàn thành
                 </Button>
               </div>
             ) : (
-              <Badge variant="outline" className="text-slate-600 border-slate-300">
+              <Badge variant="outline" className="text-slate-600 border-slate-300 self-center text-center py-2 px-3">
                 Chế độ chỉ xem (nhiệm vụ đã hoàn thành)
               </Badge>
             )}
           </div>
 
           <Dialog open={completeConfirmOpen} onOpenChange={setCompleteConfirmOpen}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent className="!max-w-[min(32rem,calc(100vw-1rem))] max-h-[min(90vh,100dvh)] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>Xác nhận hoàn thành</DialogTitle>
                 <DialogDescription>
@@ -647,18 +657,18 @@ export function ProductionUpdateDialog({
               </DialogHeader>
 
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <Label className="text-xs text-slate-500">Mã nhiệm vụ</Label>
-                    <Input value={selectedTask.jobId} readOnly className="mt-1 bg-slate-100" />
+                    <Input value={selectedTask.jobId} readOnly className="mt-1 bg-slate-100 min-h-11" />
                   </div>
                   <div>
                     <Label className="text-xs text-slate-500">Thiết bị</Label>
-                    <Input value={selectedTask.equipmentName} readOnly className="mt-1 bg-slate-100" />
+                    <Input value={selectedTask.equipmentName} readOnly className="mt-1 bg-slate-100 min-h-11" />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <Label className="text-xs text-slate-600">Sản lượng thực tế</Label>
                     <Input
@@ -694,10 +704,11 @@ export function ProductionUpdateDialog({
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
                   <Button
                     type="button"
                     variant="outline"
+                    className="min-h-11 w-full sm:w-auto"
                     onClick={() => setCompleteConfirmOpen(false)}
                     disabled={isSubmitting}
                   >
@@ -705,7 +716,7 @@ export function ProductionUpdateDialog({
                   </Button>
                   <Button
                     type="button"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white min-h-11 w-full sm:w-auto"
                     onClick={confirmComplete}
                     disabled={isSubmitting}
                   >
