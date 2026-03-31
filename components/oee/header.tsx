@@ -36,10 +36,14 @@ export function Header() {
   if (!mounted) return null;
 
   return (
-    <header className="h-14 bg-sidebar flex items-center justify-between px-6 border-b border-sidebar-border sticky top-0 z-50">
+    <header className="h-14 bg-sidebar flex items-center justify-between px-6 border-b border-sidebar-border sticky top-0 z-50 relative">
       <div className="flex items-center gap-4">
-        <h1 className="text-sidebar-foreground font-semibold tracking-wider text-lg">
-          DI.SEEP OEE
+        {/* Placeholder for left content if needed */}
+      </div>
+
+      <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 ml-[-128px] hidden md:block">
+        <h1 className="text-xl font-bold tracking-[0.1em] bg-gradient-to-r from-blue-400 to-indigo-500 bg-clip-text text-transparent drop-shadow-sm whitespace-nowrap">
+          NHÀ MÁY HƯỚNG CHUYỂN ĐỔI SỐ
         </h1>
       </div>
 
