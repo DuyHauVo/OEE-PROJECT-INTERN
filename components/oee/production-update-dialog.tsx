@@ -53,8 +53,7 @@ interface ProductionUpdateDialogProps {
 
 const iotStoppageIntervals = ["06:12 – 06:28", "07:45 – 07:52", "09:03 – 09:34"]
 
-/** Poll machine operation / telemetry — mỗi 5 giờ (trước đây 10s) */
-const MACHINE_OPERATION_REFETCH_MS = 5 * 60 * 60 * 1000
+const MACHINE_OPERATION_REFETCH_MS = 5 * 1000 // 5 seconds
 
 const clampInt = (value: unknown, fallback = 0) => {
   const n = typeof value === "number" ? value : parseInt(String(value ?? ""), 10)
