@@ -39,7 +39,7 @@ import {
 import { Card } from "@/components/ui/card"
 import { Badge as StatusBadge } from "@/components/ui/badge"
 import type { ProductionAssignment } from "@/lib/types"
-import { Search, RefreshCw, Eye } from "lucide-react"
+import { Search, RefreshCw, Eye, ChevronLeft, ChevronRight } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 
@@ -79,6 +79,25 @@ export default function ProductionUpdatePage() {
   const [filterTaskCode, setFilterTaskCode] = useState("")
   const [filterEquipment, setFilterEquipment] = useState("all")
   const [filterStatus, setFilterStatus] = useState("all")
+  
+  // View and Pagination state
+  const [viewMode, setViewMode] = useState<"list" | "grid">("list")
+  const [pageSize, setPageSize] = useState(10)
+  const [currentPage, setCurrentPage] = useState(1)
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth < 768) {
+        setViewMode("grid")
+      } else {
+        setViewMode("list")
+      }
+    }
+    handleResize()
+    window.addEventListener("resize", handleResize)
+    return () => window.removeEventListener("resize", handleResize)
+  }, [])
+
   // Detail modal state
   const [detailDialogOpen, setDetailDialogOpen] = useState(false)
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
@@ -119,6 +138,17 @@ export default function ProductionUpdatePage() {
       return true
     })
   }, [tasks, productionLogs, filterTaskCode, filterEquipment, filterStatus])
+
+  const totalPages = Math.ceil(filteredTasks.length / pageSize)
+  
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) setCurrentPage(totalPages)
+  }, [totalPages, currentPage])
+
+  const paginatedTasks = useMemo(() => {
+    const start = (currentPage - 1) * pageSize
+    return filteredTasks.slice(start, start + pageSize)
+  }, [filteredTasks, currentPage, pageSize])
 
   const getOrCreateActiveLog = async (task: Task) => {
     const existing = productionLogs.find(
@@ -284,87 +314,229 @@ export default function ProductionUpdatePage() {
           </div>
         </Card>
 
-        {/* Tasks Table */}
-        <Card className="bg-card border overflow-hidden min-w-0">
-          <div className="overflow-x-auto -mx-px touch-pan-x">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-slate-50 hover:bg-slate-50">
-                  <TableHead className="font-semibold text-slate-700 w-12">STT</TableHead>
-                  <TableHead className="font-semibold text-slate-700">Thời gian</TableHead>
-                  <TableHead className="font-semibold text-slate-700">Mã Nhiệm Vụ</TableHead>
-                  <TableHead className="font-semibold text-slate-700">Thiết Bị</TableHead>
-                  <TableHead className="font-semibold text-slate-700">Mã SP</TableHead>
-                  <TableHead className="font-semibold text-slate-700">Công Đoạn</TableHead>
-                  <TableHead className="font-semibold text-slate-700">Trạng Thái</TableHead>
-                  <TableHead className="font-semibold text-slate-700 w-20">Hành Động</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredTasks.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                      Không có nhiệm vụ nào
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredTasks.map((task, idx) => {
-                    const log = productionLogs.find(l => l.jobId === task.jobId)
-                    const displayStatus = normalizeDisplayStatus(task.status, log?.status)
-                    return (
-                      <TableRow key={task.id} className="hover:bg-slate-50">
-                        <TableCell className="text-sm text-slate-600">{idx + 1}</TableCell>
-                        <TableCell className="text-sm text-slate-600">
-                          {log?.actualStartTime
-                            ? new Date(log.actualStartTime).toLocaleString("vi-VN")
-                            : "-"}
-                        </TableCell>
-                        <TableCell>
-                          <button
-                            onClick={() => handleTaskCodeClick(task)}
-                            className="text-primary font-mono font-semibold hover:underline text-sm"
+        {/* Tasks View */}
+        {viewMode === "list" && (
+          <Card className="min-w-0 w-full max-w-[calc(100vw-16px)] sm:max-w-[calc(100vw-32px)] md:max-w-full overflow-hidden border">
+            <div className="overflow-x-auto w-full touch-pan-x scrollbar-themed">
+              <table className="w-full text-sm min-w-[900px]">
+                <thead>
+                  <tr className="border-b bg-muted/50 whitespace-nowrap">
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">STT</th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">Thời gian</th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">Mã Nhiệm Vụ</th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">Thiết Bị</th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">Mã SP</th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">Công Đoạn</th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">Trạng Thái</th>
+                    <th className="px-3 md:px-4 py-3 text-center font-semibold text-muted-foreground text-xs uppercase w-20">Hành Động</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedTasks.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="text-center py-8 text-muted-foreground">
+                        Không có nhiệm vụ nào
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedTasks.map((task, idx) => {
+                      const absoluteIdx = (currentPage - 1) * pageSize + idx + 1;
+                      const log = productionLogs.find(l => l.jobId === task.jobId)
+                      const displayStatus = normalizeDisplayStatus(task.status, log?.status)
+                      return (
+                        <tr key={task.id} className="border-b hover:bg-slate-50 transition-colors whitespace-nowrap">
+                          <td className="px-3 md:px-4 py-3 text-sm text-slate-600">{absoluteIdx}</td>
+                          <td className="px-3 md:px-4 py-3 text-sm text-slate-600">
+                            {log?.actualStartTime
+                              ? new Date(log.actualStartTime).toLocaleString("vi-VN")
+                              : "-"}
+                          </td>
+                          <td className="px-3 md:px-4 py-3">
+                            <button
+                              onClick={() => handleTaskCodeClick(task)}
+                              className="text-primary font-mono font-semibold hover:underline text-sm"
+                            >
+                              {task.jobId}
+                            </button>
+                          </td>
+                          <td className="px-3 md:px-4 py-3 text-sm text-slate-600 font-medium">{task.equipmentName}</td>
+                          <td className="px-3 md:px-4 py-3 text-sm text-slate-600">{task.productCode}</td>
+                          <td className="px-3 md:px-4 py-3 text-sm text-slate-600">{task.process}</td>
+                          <td className="px-3 md:px-4 py-3">
+                            <StatusBadge
+                              variant="outline"
+                              className={cn(
+                                "font-medium",
+                                statusColors[displayStatus]?.bg,
+                                statusColors[displayStatus]?.text,
+                              )}
+                            >
+                              {statusColors[displayStatus]?.label || displayStatus}
+                            </StatusBadge>
+                          </td>
+                          <td className="px-3 md:px-4 py-3 flex justify-center">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="min-h-10 min-w-10 touch-manipulation"
+                              onClick={() => void handleTaskClick(task)}
+                              title={
+                                task.status === "completed"
+                                  ? "Xem chi tiết (đã hoàn thành)"
+                                  : "Cập nhật sản xuất"
+                              }
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                          </td>
+                        </tr>
+                      )
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
+
+        {viewMode === "grid" && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+            {paginatedTasks.length === 0 ? (
+              <div className="col-span-full py-12 text-center text-muted-foreground">
+                Không có nhiệm vụ nào.
+              </div>
+            ) : (
+              paginatedTasks.map((task) => {
+                const log = productionLogs.find(l => l.jobId === task.jobId)
+                const displayStatus = normalizeDisplayStatus(task.status, log?.status)
+                return (
+                  <Card
+                    key={task.id}
+                    className="p-4 hover:shadow-lg transition-all cursor-pointer flex flex-col justify-between"
+                  >
+                    <div className="space-y-3">
+                      {/* Header */}
+                      <div className="border-b pb-2 flex justify-between items-start">
+                        <div>
+                          <p className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
+                            JOB ID
+                          </p>
+                          <p
+                            onClick={(e) => { e.stopPropagation(); handleTaskCodeClick(task); }}
+                            className="text-sm font-mono font-bold text-primary hover:underline truncate"
                           >
                             {task.jobId}
-                          </button>
-                        </TableCell>
-                        <TableCell className="text-sm text-slate-600">{task.equipmentName}</TableCell>
-                        <TableCell className="text-sm text-slate-600">{task.productCode}</TableCell>
-                        <TableCell className="text-sm text-slate-600">{task.process}</TableCell>
-                        <TableCell>
-                          <StatusBadge
-                            variant="outline"
-                            className={cn(
-                              "font-medium",
-                              statusColors[displayStatus]?.bg,
-                              statusColors[displayStatus]?.text,
-                            )}
-                          >
-                            {statusColors[displayStatus]?.label || displayStatus}
-                          </StatusBadge>
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="min-h-10 min-w-10 touch-manipulation"
-                            onClick={() => void handleTaskClick(task)}
-                            title={
-                              task.status === "completed"
-                                ? "Xem chi tiết (đã hoàn thành)"
-                                : "Cập nhật sản xuất"
-                            }
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })
-                )}
-              </TableBody>
-            </Table>
+                          </p>
+                        </div>
+                        <StatusBadge
+                          variant="outline"
+                          className={cn(
+                            "font-medium mt-1",
+                            statusColors[displayStatus]?.bg,
+                            statusColors[displayStatus]?.text,
+                          )}
+                        >
+                          {statusColors[displayStatus]?.label || displayStatus}
+                        </StatusBadge>
+                      </div>
+
+                      {/* Info Grid */}
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <p className="text-xs font-semibold text-muted-foreground uppercase">
+                            Máy
+                          </p>
+                          <p className="text-sm text-foreground font-medium truncate">
+                            {task.equipmentName}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs font-semibold text-muted-foreground uppercase">
+                            Mã SP
+                          </p>
+                          <p className="text-sm text-foreground truncate">
+                            {task.productCode}
+                          </p>
+                        </div>
+                        <div className="col-span-2">
+                          <p className="text-xs font-semibold text-muted-foreground uppercase">
+                            Công Đoạn
+                          </p>
+                          <p className="text-sm text-foreground truncate">
+                            {task.process}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Time */}
+                      <div className="pt-2 border-t">
+                        <p className="text-xs text-muted-foreground">
+                          {log?.actualStartTime ? new Date(log.actualStartTime).toLocaleString("vi-VN") : "Chưa bắt đầu"}
+                        </p>
+                      </div>
+                    </div>
+                    
+                    <div className="mt-4 pt-3 border-t flex justify-end">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={(e) => { e.stopPropagation(); void handleTaskClick(task); }}
+                        className="w-full sm:w-auto font-medium"
+                      >
+                        <Eye className="h-4 w-4 mr-2" />
+                        {task.status === "completed" ? "Xem chi tiết" : "Cập nhật"}
+                      </Button>
+                    </div>
+                  </Card>
+                )
+              })
+            )}
           </div>
-        </Card>
+        )}
+
+        {/* Pagination Section */}
+        {filteredTasks.length > 0 && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-200 mt-6">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <span>Hiển thị</span>
+              <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setCurrentPage(1); }}>
+                <SelectTrigger className="w-[70px] h-8 text-xs font-medium bg-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="10">10</SelectItem>
+                  <SelectItem value="25">25</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                </SelectContent>
+              </Select>
+              <span>trên tổng số {filteredTasks.length} nhiệm vụ</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-8 w-8 bg-white"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <div className="text-sm font-medium px-2 py-1 bg-muted/50 rounded-md">
+                Trang {currentPage} / {totalPages || 1}
+              </div>
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-8 w-8 bg-white"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage >= totalPages || totalPages === 0}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        )}
 
       <ProductionUpdateDialog
         open={detailDialogOpen}
