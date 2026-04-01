@@ -453,24 +453,27 @@ export function ProductionUpdateDialog({
             <Card className="p-3 sm:p-4 min-w-0 overflow-hidden">
               <h3 className="font-semibold text-center mb-4 text-sm sm:text-base">Cập nhật NG</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-4">
-                <div><Label className="text-xs">Số lượng NG</Label><Input type="number" placeholder="Nhập số lượng" value={ngEntryForm.quantity} onChange={(e) => setNgEntryForm((f) => ({ ...f, quantity: e.target.value }))} className="mt-1" readOnly={readOnly} /></div>
-                <div>
+                <div className="w-full">
+                  <Label className="text-xs">Số lượng NG</Label>
+                  <Input type="number" placeholder="Nhập số lượng" value={ngEntryForm.quantity} onChange={(e) => setNgEntryForm((f) => ({ ...f, quantity: e.target.value }))} className="mt-1 w-full" readOnly={readOnly} />
+                </div>
+                <div className="w-full">
                   <Label className="text-xs">Nguyên nhân NG</Label>
                   {isHydrated ? (
                     <Select value={ngEntryForm.reason} onValueChange={(value) => setNgEntryForm((f) => ({ ...f, reason: value }))} disabled={readOnly}>
-                      <SelectTrigger className="mt-1"><SelectValue placeholder="Chọn nguyên nhân" /></SelectTrigger>
+                      <SelectTrigger className="mt-1 w-full"><SelectValue placeholder="Chọn nguyên nhân" /></SelectTrigger>
                       <SelectContent>{ngReasons.map((r) => <SelectItem key={r.id} value={r.name}>[{r.code || ""}] {r.name}</SelectItem>)}</SelectContent>
                     </Select>
                   ) : (
-                    <Input className="mt-1" placeholder="Chọn nguyên nhân" readOnly />
+                    <Input className="mt-1 w-full" placeholder="Chọn nguyên nhân" readOnly />
                   )}
                 </div>
               </div>
-              <div className="flex justify-end mb-4">
+              <div className="flex flex-col w-full sm:flex-row sm:justify-end mb-4">
                 <Button
                   variant="outline"
                   size="sm"
-                  className="gap-1"
+                  className="gap-1 w-full sm:w-auto"
                   onClick={handleAddNgEntry}
                   disabled={readOnly || !ngEntryForm.quantity || !ngEntryForm.reason}
                 >
@@ -522,11 +525,12 @@ export function ProductionUpdateDialog({
             <Card className="p-3 sm:p-4 min-w-0 overflow-hidden">
               <h3 className="font-semibold text-center mb-4 text-sm sm:text-base">Nguyên nhân ngừng máy</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-4">
-                <div>
+                <div className="w-full">
                   <Label className="text-xs">Khoảng dừng (IoT)</Label>
                   {isHydrated ? (
-                    <div className="mt-1 space-y-1">
+                    <div className="mt-1 space-y-1 w-full">
                       <Input
+                        className="w-full"
                         placeholder="VD: 07:45 – 07:52"
                         value={updateForm.stoppageInterval}
                         onChange={(e) => setUpdateForm((f) => ({ ...f, stoppageInterval: e.target.value }))}
@@ -540,26 +544,26 @@ export function ProductionUpdateDialog({
                       </datalist>
                     </div>
                   ) : (
-                    <Input className="mt-1" placeholder="-- Chọn khoảng dừng --" readOnly />
+                    <Input className="mt-1 w-full" placeholder="-- Chọn khoảng dừng --" readOnly />
                   )}
                 </div>
-                <div>
+                <div className="w-full">
                   <Label className="text-xs">Nguyên nhân</Label>
                   {isHydrated ? (
                     <Select value={updateForm.stoppageReason} onValueChange={(value) => setUpdateForm((f) => ({ ...f, stoppageReason: value }))} disabled={readOnly}>
-                      <SelectTrigger className="mt-1"><SelectValue placeholder="Chọn nguyên nhân" /></SelectTrigger>
+                      <SelectTrigger className="mt-1 w-full"><SelectValue placeholder="Chọn nguyên nhân" /></SelectTrigger>
                       <SelectContent>{stoppageReasons.map((r) => <SelectItem key={r.id} value={r.name}>{r.name}</SelectItem>)}</SelectContent>
                     </Select>
                   ) : (
-                    <Input className="mt-1" placeholder="Chọn nguyên nhân" readOnly />
+                    <Input className="mt-1 w-full" placeholder="Chọn nguyên nhân" readOnly />
                   )}
                 </div>
               </div>
-              <div className="flex justify-end mb-4">
+              <div className="flex flex-col w-full sm:flex-row sm:justify-end mb-4">
                 <Button
                   variant="outline"
                   size="sm"
-                  className="gap-1"
+                  className="gap-1 w-full sm:w-auto"
                   onClick={handleAddStoppageEntry}
                   disabled={readOnly || !updateForm.stoppageInterval || !updateForm.stoppageReason}
                 >
