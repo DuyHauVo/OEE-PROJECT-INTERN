@@ -20,7 +20,7 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'OEE Management System - DI.SEEP OEE',
+  title: 'OEE Management System - Nhà Máy Hướng Chuyển Đổi Số',
   description: 'Hệ thống quản lý hiệu suất thiết bị tổng thể (OEE) cho nhà máy sản xuất',
   generator: 'v0.app',
   icons: {

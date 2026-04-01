@@ -118,6 +118,13 @@ export function Header() {
         </h1>
       </div>
 
+      {/* --- DESKTOP CENTER TITLE --- */}
+      <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 ml-[-128px] hidden md:block">
+        <h1 className="text-xl font-bold tracking-[0.1em] bg-gradient-to-r from-blue-400 to-indigo-500 bg-clip-text text-transparent drop-shadow-sm whitespace-nowrap">
+          NHÀ MÁY HƯỚNG CHUYỂN ĐỔI SỐ
+        </h1>
+      </div>
+
       {/* --- CENTER (MOBILE) --- */}
       <h1 className="md:hidden text-sidebar-foreground font-semibold tracking-wider text-lg absolute left-1/2 -translate-x-1/2">
         DI.SEEP OEE
