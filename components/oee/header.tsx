@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useLogout } from "@/features/auth/hooks/useLogout";
 import {
@@ -68,6 +69,13 @@ export function Header() {
       } catch (e) {}
     }
   }, []);
+
+  const pathname = usePathname();
+
+  useEffect(() => {
+    setIsLeftSidebarOpen(false);
+    setIsRightMenuOpen(false);
+  }, [pathname]);
 
   if (!mounted) return null;
 

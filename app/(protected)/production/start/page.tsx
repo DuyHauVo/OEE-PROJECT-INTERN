@@ -793,35 +793,36 @@ export default function TaskSelectionPage() {
 
         {/* Task List - Table View */}
         {viewMode === "list" && (
-          <Card className="overflow-x-auto min-w-0 touch-pan-x border">
-            <table className="w-full text-sm">
+          <Card className="min-w-0 w-full max-w-[calc(100vw-16px)] sm:max-w-[calc(100vw-32px)] md:max-w-full overflow-hidden border">
+            <div className="overflow-x-auto w-full touch-pan-x scrollbar-themed">
+              <table className="w-full text-sm min-w-[900px]">
                 <thead>
-                  <tr className="border-b bg-muted/50">
-                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden sm:table-cell">
+                  <tr className="border-b bg-muted/50 whitespace-nowrap">
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
                       STT
                     </th>
                     <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
                       Mã NV
                     </th>
-                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden sm:table-cell">
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
                       Mã Thiết Bị
                     </th>
-                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden md:table-cell">
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
                       Mã Sản Phẩm
                     </th>
-                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden lg:table-cell">
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
                       Công Đoạn
                     </th>
-                    <th className="px-3 md:px-4 py-3 text-right font-semibold text-muted-foreground text-xs uppercase hidden md:table-cell">
+                    <th className="px-3 md:px-4 py-3 text-right font-semibold text-muted-foreground text-xs uppercase">
                       Sản Lượng
                     </th>
-                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden xl:table-cell">
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
                       Ngày Bắt Đầu
                     </th>
-                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden xl:table-cell">
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
                       Ngày Kết Thúc
                     </th>
-                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden md:table-cell">
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
                       Ưu Tiên
                     </th>
                     <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
@@ -858,9 +859,9 @@ export default function TaskSelectionPage() {
                       return (
                         <tr
                           key={task.id}
-                          className="border-b hover:bg-muted/50 transition-colors"
+                          className="border-b hover:bg-muted/50 transition-colors whitespace-nowrap"
                         >
-                          <td className="px-3 md:px-4 py-3 text-foreground font-medium hidden sm:table-cell">
+                          <td className="px-3 md:px-4 py-3 text-foreground font-medium">
                             {index + 1}
                           </td>
                           <td className="px-3 md:px-4 py-3">
@@ -871,25 +872,25 @@ export default function TaskSelectionPage() {
                               {task.jobId}
                             </button>
                           </td>
-                          <td className="px-3 md:px-4 py-3 text-foreground hidden sm:table-cell">
+                          <td className="px-3 md:px-4 py-3 text-foreground">
                             {task.equipmentName}
                           </td>
-                          <td className="px-3 md:px-4 py-3 text-muted-foreground text-xs hidden md:table-cell">
+                          <td className="px-3 md:px-4 py-3 text-muted-foreground text-xs">
                             {task.productCode}
                           </td>
-                          <td className="px-3 md:px-4 py-3 text-foreground hidden lg:table-cell">
+                          <td className="px-3 md:px-4 py-3 text-foreground">
                             {task.process}
                           </td>
-                          <td className="px-3 md:px-4 py-3 text-right font-medium text-foreground hidden md:table-cell">
+                          <td className="px-3 md:px-4 py-3 text-right font-medium text-foreground">
                             {task.targetQuantity.toLocaleString()}
                           </td>
-                          <td className="px-3 md:px-4 py-3 text-muted-foreground hidden xl:table-cell">
+                          <td className="px-3 md:px-4 py-3 text-muted-foreground">
                             {task.startDate}
                           </td>
-                          <td className="px-3 md:px-4 py-3 text-muted-foreground hidden xl:table-cell">
+                          <td className="px-3 md:px-4 py-3 text-muted-foreground">
                             {task.endDate}
                           </td>
-                          <td className="px-3 md:px-4 py-3 hidden md:table-cell">
+                          <td className="px-3 md:px-4 py-3">
                             <Badge
                               variant="outline"
                               className={cn(
@@ -929,6 +930,7 @@ export default function TaskSelectionPage() {
                   )}
                 </tbody>
               </table>
+            </div>
           </Card>
         )}
 
