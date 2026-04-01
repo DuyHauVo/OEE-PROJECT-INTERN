@@ -105,6 +105,25 @@ export default function TaskSelectionPage() {
   const [processFilter, setProcessFilter] = useState("all");
   const [taskCodeFilter, setTaskCodeFilter] = useState("");
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [isUserToggled, setIsUserToggled] = useState(false);
+
+  // Responsive default view mode
+  useEffect(() => {
+    const handleResize = () => {
+      // Auto-switch based on window width on every resize
+      if (typeof window !== "undefined") {
+        setViewMode(window.innerWidth < 768 ? "grid" : "list");
+      }
+    };
+
+    // Initial check
+    handleResize();
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("resize", handleResize);
+      return () => window.removeEventListener("resize", handleResize);
+    }
+  }, []);
 
   // Dialog states
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
@@ -616,7 +635,7 @@ export default function TaskSelectionPage() {
 
   return (
     <>
-      <div className="space-y-4 px-1 sm:px-0 max-w-full min-w-0">
+      <div className="space-y-4 px-1 sm:px-0 w-full min-w-0 overflow-x-hidden pb-8">
         {/* Header */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -752,14 +771,20 @@ export default function TaskSelectionPage() {
             <Button
               size="icon"
               variant={viewMode === "list" ? "default" : "outline"}
-              onClick={() => setViewMode("list")}
+              onClick={() => {
+                setViewMode("list");
+                setIsUserToggled(true);
+              }}
             >
               <List className="h-4 w-4" />
             </Button>
             <Button
               size="icon"
               variant={viewMode === "grid" ? "default" : "outline"}
-              onClick={() => setViewMode("grid")}
+              onClick={() => {
+                setViewMode("grid");
+                setIsUserToggled(true);
+              }}
             >
               <Grid3x3 className="h-4 w-4" />
             </Button>
@@ -768,142 +793,142 @@ export default function TaskSelectionPage() {
 
         {/* Task List - Table View */}
         {viewMode === "list" && (
-          <Card className="overflow-x-auto min-w-0 touch-pan-x">
+          <Card className="overflow-x-auto min-w-0 touch-pan-x border">
             <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b bg-muted/50">
-                  <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden sm:table-cell">
-                    STT
-                  </th>
-                  <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
-                    Mã NV
-                  </th>
-                  <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden sm:table-cell">
-                    Mã Thiết Bị
-                  </th>
-                  <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden md:table-cell">
-                    Mã Sản Phẩm
-                  </th>
-                  <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden lg:table-cell">
-                    Công Đoạn
-                  </th>
-                  <th className="px-3 md:px-4 py-3 text-right font-semibold text-muted-foreground text-xs uppercase hidden md:table-cell">
-                    Sản Lượng
-                  </th>
-                  <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden xl:table-cell">
-                    Ngày Bắt Đầu
-                  </th>
-                  <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden xl:table-cell">
-                    Ngày Kết Thúc
-                  </th>
-                  <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden md:table-cell">
-                    Ưu Tiên
-                  </th>
-                  <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
-                    Tiến Độ
-                  </th>
-                  <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
-                    Thao Tác
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {assignmentsLoading ? (
-                  <tr>
-                    <td
-                      colSpan={11}
-                      className="px-4 py-12 text-center text-muted-foreground"
-                    >
-                      Đang tải danh sách...
-                    </td>
+                <thead>
+                  <tr className="border-b bg-muted/50">
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden sm:table-cell">
+                      STT
+                    </th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
+                      Mã NV
+                    </th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden sm:table-cell">
+                      Mã Thiết Bị
+                    </th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden md:table-cell">
+                      Mã Sản Phẩm
+                    </th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden lg:table-cell">
+                      Công Đoạn
+                    </th>
+                    <th className="px-3 md:px-4 py-3 text-right font-semibold text-muted-foreground text-xs uppercase hidden md:table-cell">
+                      Sản Lượng
+                    </th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden xl:table-cell">
+                      Ngày Bắt Đầu
+                    </th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden xl:table-cell">
+                      Ngày Kết Thúc
+                    </th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase hidden md:table-cell">
+                      Ưu Tiên
+                    </th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
+                      Tiến Độ
+                    </th>
+                    <th className="px-3 md:px-4 py-3 text-left font-semibold text-muted-foreground text-xs uppercase">
+                      Thao Tác
+                    </th>
                   </tr>
-                ) : filteredTasks.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={11}
-                      className="px-4 py-12 text-center text-muted-foreground"
-                    >
-                      Không có lệnh sản xuất đã phân công.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredTasks.map((task, index) => {
-                    const progress = getProgress(task.status, index);
-                    const priority = getPriorityBadge(task.status, index);
-                    return (
-                      <tr
-                        key={task.id}
-                        className="border-b hover:bg-muted/50 transition-colors"
+                </thead>
+                <tbody>
+                  {assignmentsLoading ? (
+                    <tr>
+                      <td
+                        colSpan={11}
+                        className="px-4 py-12 text-center text-muted-foreground"
                       >
-                        <td className="px-3 md:px-4 py-3 text-foreground font-medium hidden sm:table-cell">
-                          {index + 1}
-                        </td>
-                        <td className="px-3 md:px-4 py-3">
-                          <button
-                            onClick={() => handleView(task)}
-                            className="text-primary hover:underline font-mono text-xs font-semibold"
-                          >
-                            {task.jobId}
-                          </button>
-                        </td>
-                        <td className="px-3 md:px-4 py-3 text-foreground hidden sm:table-cell">
-                          {task.equipmentName}
-                        </td>
-                        <td className="px-3 md:px-4 py-3 text-muted-foreground text-xs hidden md:table-cell">
-                          {task.productCode}
-                        </td>
-                        <td className="px-3 md:px-4 py-3 text-foreground hidden lg:table-cell">
-                          {task.process}
-                        </td>
-                        <td className="px-3 md:px-4 py-3 text-right font-medium text-foreground hidden md:table-cell">
-                          {task.targetQuantity.toLocaleString()}
-                        </td>
-                        <td className="px-3 md:px-4 py-3 text-muted-foreground hidden xl:table-cell">
-                          {task.startDate}
-                        </td>
-                        <td className="px-3 md:px-4 py-3 text-muted-foreground hidden xl:table-cell">
-                          {task.endDate}
-                        </td>
-                        <td className="px-3 md:px-4 py-3 hidden md:table-cell">
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              "text-xs font-medium",
-                              priority.color,
-                            )}
-                          >
-                            {priority.icon} {priority.label}
-                          </Badge>
-                        </td>
-                        <td className="px-3 md:px-4 py-3">
-                          <div className="flex items-center gap-2 w-16 sm:w-24">
-                            <div className="flex-1 bg-secondary rounded-full h-1.5 overflow-hidden">
-                              <div
-                                className={cn(
-                                  "h-full transition-all",
-                                  progress === 0
-                                    ? "bg-muted-foreground/30"
-                                    : progress < 100
-                                      ? "bg-blue-400"
-                                      : "bg-green-500",
-                                )}
-                                style={{ width: `${progress}%` }}
-                              />
+                        Đang tải danh sách...
+                      </td>
+                    </tr>
+                  ) : filteredTasks.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={11}
+                        className="px-4 py-12 text-center text-muted-foreground"
+                      >
+                        Không có lệnh sản xuất đã phân công.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredTasks.map((task, index) => {
+                      const progress = getProgress(task.status, index);
+                      const priority = getPriorityBadge(task.status, index);
+                      return (
+                        <tr
+                          key={task.id}
+                          className="border-b hover:bg-muted/50 transition-colors"
+                        >
+                          <td className="px-3 md:px-4 py-3 text-foreground font-medium hidden sm:table-cell">
+                            {index + 1}
+                          </td>
+                          <td className="px-3 md:px-4 py-3">
+                            <button
+                              onClick={() => handleView(task)}
+                              className="text-primary hover:underline font-mono text-xs font-semibold"
+                            >
+                              {task.jobId}
+                            </button>
+                          </td>
+                          <td className="px-3 md:px-4 py-3 text-foreground hidden sm:table-cell">
+                            {task.equipmentName}
+                          </td>
+                          <td className="px-3 md:px-4 py-3 text-muted-foreground text-xs hidden md:table-cell">
+                            {task.productCode}
+                          </td>
+                          <td className="px-3 md:px-4 py-3 text-foreground hidden lg:table-cell">
+                            {task.process}
+                          </td>
+                          <td className="px-3 md:px-4 py-3 text-right font-medium text-foreground hidden md:table-cell">
+                            {task.targetQuantity.toLocaleString()}
+                          </td>
+                          <td className="px-3 md:px-4 py-3 text-muted-foreground hidden xl:table-cell">
+                            {task.startDate}
+                          </td>
+                          <td className="px-3 md:px-4 py-3 text-muted-foreground hidden xl:table-cell">
+                            {task.endDate}
+                          </td>
+                          <td className="px-3 md:px-4 py-3 hidden md:table-cell">
+                            <Badge
+                              variant="outline"
+                              className={cn(
+                                "text-xs font-medium",
+                                priority.color,
+                              )}
+                            >
+                              {priority.icon} {priority.label}
+                            </Badge>
+                          </td>
+                          <td className="px-3 md:px-4 py-3">
+                            <div className="flex items-center gap-2 w-16 sm:w-24">
+                              <div className="flex-1 bg-secondary rounded-full h-1.5 overflow-hidden">
+                                <div
+                                  className={cn(
+                                    "h-full transition-all",
+                                    progress === 0
+                                      ? "bg-muted-foreground/30"
+                                      : progress < 100
+                                        ? "bg-blue-400"
+                                        : "bg-green-500",
+                                  )}
+                                  style={{ width: `${progress}%` }}
+                                />
+                              </div>
+                              <span className="text-xs text-muted-foreground w-8 text-right block">
+                                {progress}%
+                              </span>
                             </div>
-                            <span className="text-xs text-muted-foreground w-8 text-right block">
-                              {progress}%
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-3 md:px-4 py-3">
-                          {getActionButton(task)}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                          </td>
+                          <td className="px-3 md:px-4 py-3">
+                            {getActionButton(task)}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
           </Card>
         )}
 
