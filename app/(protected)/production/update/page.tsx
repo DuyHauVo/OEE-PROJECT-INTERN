@@ -69,6 +69,7 @@ const normalizeDisplayStatus = (
   taskStatus: ProductionAssignment["status"],
   logStatus?: "IN_PROGRESS" | "PAUSED" | "COMPLETED",
 ): "pending" | "in-progress" | "completed" | "stopped" => {
+  if (taskStatus === "completed") return "completed";
   if (logStatus === "PAUSED") return "stopped";
   if (logStatus === "COMPLETED") return "completed";
   if (logStatus === "IN_PROGRESS") return "in-progress";
@@ -154,7 +155,10 @@ export default function ProductionUpdatePage() {
 
   const filteredTasks = useMemo(() => {
     return tasks.filter((task) => {
-      const latestLog = productionLogs.find((l) => l.jobId === task.jobId);
+      const logsForTask = productionLogs
+        .filter((l) => l.assignmentId === task.id)
+        .sort((a, b) => new Date(b.actualStartTime || 0).getTime() - new Date(a.actualStartTime || 0).getTime());
+      const latestLog = logsForTask[0];
       const displayStatus = normalizeDisplayStatus(
         task.status,
         latestLog?.status,
@@ -427,9 +431,10 @@ export default function ProductionUpdatePage() {
                 ) : (
                   paginatedTasks.map((task, idx) => {
                     const absoluteIdx = (currentPage - 1) * pageSize + idx + 1;
-                    const log = productionLogs.find(
-                      (l) => l.jobId === task.jobId,
-                    );
+                    const logsForTask = productionLogs
+                      .filter((l) => l.assignmentId === task.id)
+                      .sort((a, b) => new Date(b.actualStartTime || 0).getTime() - new Date(a.actualStartTime || 0).getTime());
+                    const log = logsForTask[0];
                     const displayStatus = normalizeDisplayStatus(
                       task.status,
                       log?.status,
@@ -517,7 +522,10 @@ export default function ProductionUpdatePage() {
             </div>
           ) : (
             paginatedTasks.map((task) => {
-              const log = productionLogs.find((l) => l.jobId === task.jobId);
+              const logsForTask = productionLogs
+                .filter((l) => l.assignmentId === task.id)
+                .sort((a, b) => new Date(b.actualStartTime || 0).getTime() - new Date(a.actualStartTime || 0).getTime());
+              const log = logsForTask[0];
               const displayStatus = normalizeDisplayStatus(
                 task.status,
                 log?.status,

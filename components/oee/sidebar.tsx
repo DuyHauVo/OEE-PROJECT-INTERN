@@ -83,9 +83,9 @@ const modules: NavModule[] = [
     color: "bg-emerald-500",
     items: [
       { title: "Phân công sản xuất", href: "/production/assignment", icon: ClipboardList, permission: "prod-assign" },
+      { title: "Kế hoạch tuần", href: "/production/weekly-plan", icon: CalendarDays, permission: "prod-assign" },
       { title: "Bắt đầu sản xuất", href: "/production/start", icon: Play, permission: "prod-start" },
       { title: "Cập nhật sản xuất", href: "/production/update", icon: RefreshCw, permission: "prod-update" },
-      { title: "Kế hoạch tuần", href: "/production/weekly-plan", icon: CalendarDays, permission: "prod-assign" },
     ],
   },
   {

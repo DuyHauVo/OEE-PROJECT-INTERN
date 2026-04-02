@@ -1,5 +1,4 @@
-"use client"
-
+import { useEffect, useState } from "react"
 import {
   Dialog,
   DialogContent,
@@ -8,6 +7,9 @@ import {
 } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Trash2, Save, AlertCircle } from "lucide-react"
 
 interface JobDetailModalProps {
   open: boolean
@@ -26,6 +28,8 @@ interface JobDetailModalProps {
     endDate?: string
     duration?: string
   } | null
+  onDelete?: (id: string) => void
+  onSave?: (id: string, updates: any) => void
 }
 
 const getStatusBadgeStyles = (status: string) => {
@@ -70,16 +74,92 @@ function InfoItem({ label, value }: InfoItemProps) {
   )
 }
 
+interface EditableInfoItemProps {
+  label: string
+  value: string | number
+  onChange: (value: string) => void
+  type?: string
+  disabled?: boolean
+  placeholder?: string
+}
+
+function EditableInfoItem({ label, value, onChange, type = "text", disabled, placeholder }: EditableInfoItemProps) {
+  return (
+    <div className="space-y-1">
+      <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wide">
+        {label}
+      </p>
+      <Input
+        type={type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="h-8 text-sm"
+        disabled={disabled}
+      />
+    </div>
+  )
+}
+
 export function JobDetailModal({
   open,
   onOpenChange,
   task,
+  onDelete,
+  onSave,
 }: JobDetailModalProps) {
+  const [editedData, setEditedData] = useState({
+    productCode: "",
+    process: "",
+    targetQty: 0,
+    startDate: "",
+    endDate: "",
+  })
+
+  const formatDateTime = (val?: string) => {
+    if (!val) return "";
+    return val.substring(0, 10);
+  }
+
+  useEffect(() => {
+    if (task) {
+      setEditedData({
+        productCode: task.productCode || "",
+        process: task.process || "",
+        targetQty: task.targetQty || 0,
+        startDate: formatDateTime(task.startDate),
+        endDate: formatDateTime(task.endDate),
+      })
+    }
+  }, [task])
+
+  const today = new Date().toISOString().split('T')[0];
+  const finalStartDate = editedData.startDate;
+  const finalEndDate = editedData.endDate;
+  
+  const isEndDateInvalid = finalEndDate < today && task?.status === "pending";
+
+  const handleSave = () => {
+    if (isEndDateInvalid) return;
+
+    if (onSave && task?.id) {
+      onSave(task.id, {
+        productCode: editedData.productCode,
+        process: editedData.process,
+        targetQuantity: editedData.targetQty,
+        startDate: finalStartDate,
+        endDate: finalEndDate,
+      })
+    }
+  }
+
   if (!task) return null
+
+  const isReadOnly = task.status !== "pending"
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="text-lg">Chi tiết Job</DialogTitle>
         </DialogHeader>
@@ -98,8 +178,21 @@ export function JobDetailModal({
                   label="Thiết bị"
                   value={task.equipmentName || task.equipment || "—"}
                 />
-                <InfoItem label="Công đoạn" value={task.process} />
-                <InfoItem label="Ngày bắt đầu" value={task.startDate || "—"} />
+                <EditableInfoItem 
+                  label="Công đoạn" 
+                  value={editedData.process || ""} 
+                  placeholder={task.process}
+                  onChange={(val) => setEditedData(prev => ({ ...prev, process: val }))} 
+                  disabled={isReadOnly}
+                />
+                <EditableInfoItem 
+                  label="Ngày bắt đầu" 
+                  type="date"
+                  placeholder={formatDateTime(task.startDate)}
+                  value={editedData.startDate} 
+                  onChange={(val) => setEditedData(prev => ({ ...prev, startDate: val }))} 
+                  disabled={isReadOnly}
+                />
               </div>
 
               {/* Right Column */}
@@ -112,9 +205,22 @@ export function JobDetailModal({
                     </Badge>
                   }
                 />
-                <InfoItem label="Mã sản phẩm" value={task.productCode} />
+                <EditableInfoItem 
+                  label="Mã sản phẩm" 
+                  value={editedData.productCode || ""} 
+                  placeholder={task.productCode}
+                  onChange={(val) => setEditedData(prev => ({ ...prev, productCode: val }))} 
+                  disabled={isReadOnly}
+                />
                 <InfoItem label="Thời lượng" value={task.duration || "—"} />
-                <InfoItem label="Ngày kết thúc" value={task.endDate || "—"} />
+                <EditableInfoItem 
+                  label="Ngày kết thúc" 
+                  type="date"
+                  placeholder={formatDateTime(task.endDate)}
+                  value={editedData.endDate} 
+                  onChange={(val) => setEditedData(prev => ({ ...prev, endDate: val }))} 
+                  disabled={isReadOnly}
+                />
               </div>
             </div>
           </div>
@@ -130,10 +236,17 @@ export function JobDetailModal({
                   <p className="text-xs text-muted-foreground font-semibold mb-2 uppercase tracking-wide">
                     Sản lượng mục tiêu (KH)
                   </p>
-                  <p className="text-2xl font-bold text-slate-900">
-                    {task.targetQty.toLocaleString()}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">sản phẩm</p>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      value={editedData.targetQty || ""}
+                      placeholder={task.targetQty.toString()}
+                      onChange={(e) => setEditedData(prev => ({ ...prev, targetQty: Number(e.target.value) }))}
+                      disabled={isReadOnly}
+                      className="h-9 font-bold text-lg w-32"
+                    />
+                    <span className="text-xs text-muted-foreground mt-1">sản phẩm</span>
+                  </div>
                 </div>
                 <div className="bg-green-50 p-3 rounded border border-green-200">
                   <p className="text-xs text-green-700 font-semibold mb-2 uppercase tracking-wide">
@@ -146,6 +259,36 @@ export function JobDetailModal({
                 </div>
               </div>
             </Card>
+          </div>
+
+          {isEndDateInvalid && !isReadOnly && (
+            <div className="bg-red-50 text-red-600 p-3 rounded flex items-center gap-2 text-sm mt-4">
+              <AlertCircle className="h-4 w-4" />
+              Ngày kết thúc không được trễ hơn ngày hiện tại (phải từ {new Date().toLocaleDateString('vi-VN')} trở đi)
+            </div>
+          )}
+
+          <div className="flex justify-end border-t pt-4 gap-3">
+            {onDelete && task.id && (
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  if (confirm("Bạn có chắc chắn muốn xóa nhiệm vụ này khỏi kế hoạch?")) {
+                    onDelete(task.id!);
+                  }
+                }}
+                className="gap-2"
+              >
+                <Trash2 className="h-4 w-4" />
+                Xóa kế hoạch
+              </Button>
+            )}
+            {onSave && !isReadOnly && (
+              <Button disabled={isEndDateInvalid} onClick={handleSave} className="gap-2">
+                <Save className="h-4 w-4" />
+                Lưu kế hoạch
+              </Button>
+            )}
           </div>
         </div>
       </DialogContent>
