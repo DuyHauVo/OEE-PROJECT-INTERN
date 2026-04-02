@@ -111,7 +111,7 @@ export function GroupNodeTreePicker({
 
   return (
     <div className={className}>
-      <Label className="text-xs font-semibold text-slate-600 mb-2 block">{label}</Label>
+      {label && <Label className="text-xs font-semibold text-slate-600 mb-2 block">{label}</Label>}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button variant="outline" className="w-full h-9 justify-between text-sm px-3">

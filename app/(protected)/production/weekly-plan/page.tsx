@@ -6,6 +6,11 @@ import { JobDetailModal } from "@/components/oee/job-detail-modal";
 import { KPISummary } from "@/components/oee/kpi-summary";
 import { useAssignments } from "@/hooks/use-assignments";
 import { useAssets } from "@/features/asset/hooks/useAssets";
+import { GroupNodeTreePicker } from "@/features/group-node/components/GroupNodeTreePicker";
+import {
+  useGroupNodes,
+  useFilteredAssetsByGroupNode,
+} from "@/features/group-node/hooks/useGroupNodes";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -38,6 +43,8 @@ interface ScheduleItem {
   targetQty: number;
   completedQty?: number;
   status: "completed" | "in-progress" | "pending";
+  startDate: string;
+  endDate: string;
 }
 
 interface Machine {
@@ -57,7 +64,12 @@ interface DateColumn {
 
 const DAY_NAMES = ["CN", "TH.2", "TH.3", "TH.4", "TH.5", "TH.6", "TH.7"];
 
-const toDateKey = (date: Date) => date.toISOString().split("T")[0];
+const toDateKey = (date: Date) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
 
 const toDateDisplay = (date: Date) =>
   `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}`;
@@ -126,10 +138,51 @@ const normalizeStatus = (status?: string): ScheduleItem["status"] => {
 };
 
 export default function WeeklyPlanPage() {
-  const { tasks } = useAssignments();
-  const { data: assets = [] } = useAssets();
+  const { tasks, updateTask, deleteTask } = useAssignments();
+  const { data: rawAssets = [] } = useAssets();
+  const { data: groupNodes = [] } = useGroupNodes();
+
+  const [selectedGroupNodeId, setSelectedGroupNodeId] = useState<string | null>(
+    null,
+  );
+  const assets = useFilteredAssetsByGroupNode(selectedGroupNodeId, rawAssets);
 
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [dragOverCell, setDragOverCell] = useState<string | null>(null);
+
+  const handleDragStart = (e: React.DragEvent, taskId: string) => {
+    e.dataTransfer.setData("taskId", taskId);
+    setDraggedTaskId(taskId);
+  };
+
+  const handleDragOver = (e: React.DragEvent, cellId: string) => {
+    e.preventDefault();
+    setDragOverCell(cellId);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOverCell(null);
+  };
+
+  const handleDrop = (
+    e: React.DragEvent,
+    machineId: string,
+    dateKey: string,
+  ) => {
+    e.preventDefault();
+    setDragOverCell(null);
+    setDraggedTaskId(null);
+    const taskId = e.dataTransfer.getData("taskId");
+    if (taskId) {
+      updateTask(taskId, {
+        equipmentId: machineId,
+        startDate: dateKey,
+        endDate: dateKey,
+      });
+    }
+  };
   const [viewMode, setViewMode] = useState<"week" | "month">("week");
   const [jobDetailModalOpen, setJobDetailModalOpen] = useState(false);
   const [selectedJobDetail, setSelectedJobDetail] = useState<any>(null);
@@ -141,7 +194,7 @@ export default function WeeklyPlanPage() {
   const [machineLimit, setMachineLimit] = useState(10);
 
   const [taskPage, setTaskPage] = useState(1);
-  const [taskLimit, setTaskLimit] = useState(10);
+  const [taskLimit, setTaskLimit] = useState(5);
 
   const currentWeekStart = useMemo(
     () => getWeekStart(currentDate),
@@ -200,6 +253,8 @@ export default function WeeklyPlanPage() {
           targetQty: task.targetQuantity,
           completedQty,
           status: mappedStatus,
+          startDate: task.startDate,
+          endDate: task.endDate,
         });
       });
     });
@@ -340,8 +395,26 @@ export default function WeeklyPlanPage() {
     machinePage * machineLimit,
   );
 
-  const totalTaskPages = Math.max(1, Math.ceil(tasks.length / taskLimit));
-  const paginatedTasks = tasks.slice(
+  const filteredTasksForView = useMemo(() => {
+    const todayKey = toDateKey(new Date());
+    const validAssetIds = new Set(assets.map((a) => a.id));
+
+    return tasks.filter((task) => {
+      if (!validAssetIds.has(task.equipmentId)) return false;
+
+      const start = parseDate(task.startDate);
+      const end = parseDate(task.endDate);
+      if (!start || !end || end < start) return false;
+      const assignmentDays = getDateRangeKeys(start, end);
+      return assignmentDays.includes(todayKey);
+    });
+  }, [tasks, assets]);
+
+  const totalTaskPages = Math.max(
+    1,
+    Math.ceil(filteredTasksForView.length / taskLimit),
+  );
+  const paginatedTasks = filteredTasksForView.slice(
     (taskPage - 1) * taskLimit,
     taskPage * taskLimit,
   );
@@ -387,9 +460,14 @@ export default function WeeklyPlanPage() {
         <div className="space-y-4 border-b p-4">
           {/* Header & Controls Container */}
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            {/* Left/Top side: Title on Desktop / Centered Navigation on Mobile */}
+            {/* Left/Top side */}
             <div className="flex flex-col gap-3 w-full md:w-auto">
-              {/* Date Navigation: Centered on Mobile, Left-aligned on Desktop */}
+              {/* Chart Name */}
+              <h2 className="text-lg sm:text-lg font-semibold text-center md:text-left">
+                Biểu đồ kế hoạch {viewMode === "week" ? "tuần" : "tháng"}
+              </h2>
+
+              {/* Date Navigation */}
               <div className="flex items-center justify-center md:justify-start">
                 <div className="flex items-center gap-2 sm:gap-3">
                   <Button
@@ -413,15 +491,20 @@ export default function WeeklyPlanPage() {
                   </Button>
                 </div>
               </div>
-
-              {/* Chart Name: Centered on Mobile, Left-aligned on Desktop */}
-              <h2 className="text-base sm:text-lg font-semibold text-center md:text-left mt-1 md:mt-0">
-                Biểu đồ kế hoạch {viewMode === "week" ? "tuần" : "tháng"}
-              </h2>
             </div>
 
             {/* Right/Bottom side: Actions & View Toggles */}
             <div className="flex flex-wrap items-center justify-center md:justify-end gap-2 w-full md:w-auto mt-2 md:mt-0">
+              <GroupNodeTreePicker
+                label=""
+                allLabel="Tất cả khu vực"
+                placeholder="Lọc khu vực"
+                groupNodes={groupNodes}
+                value={selectedGroupNodeId}
+                onChange={setSelectedGroupNodeId}
+                className="w-full sm:w-[220px]"
+              />
+
               {/* View Mode Toggle */}
               <div className="flex items-center border rounded-lg overflow-hidden shrink-0">
                 <Button
@@ -530,35 +613,56 @@ export default function WeeklyPlanPage() {
                   </td>
                   {visibleDates.map((date) => {
                     const items = machine.schedule[date.key] || [];
+                    const cellId = `${machine.id}-${date.key}`;
+                    const isDragOver = dragOverCell === cellId;
                     return (
                       <td
                         key={date.key}
+                        onDragEnter={(e) => e.preventDefault()}
+                        onDragOver={(e) => handleDragOver(e, cellId)}
+                        onDragLeave={handleDragLeave}
+                        onDrop={(e) => handleDrop(e, machine.id, date.key)}
                         className={cn(
-                          "p-2 border-r align-top min-w-32 transition-colors",
+                          "p-2 border-r align-top min-w-32 transition-colors relative",
                           date.isToday && "bg-primary/5",
+                          isDragOver &&
+                            "bg-blue-50 border-2 border-dashed border-blue-400",
                         )}
                       >
-                        {items.map((item) => (
-                          <TaskCard
-                            key={item.id}
-                            id={item.id}
-                            jobId={item.jobId}
-                            productCode={item.productCode}
-                            process={item.process}
-                            targetQty={item.targetQty}
-                            completedQty={item.completedQty}
-                            status={item.status}
-                            readOnly
-                            onClick={() => {
-                              setSelectedJobDetail({
-                                ...item,
-                                equipmentName: machine.name,
-                                equipmentCode: machine.code,
-                              });
-                              setJobDetailModalOpen(true);
-                            }}
-                          />
-                        ))}
+                        <div className="h-full min-h-[60px]">
+                          {items.map((item) => (
+                            <div
+                              key={item.id}
+                              className={cn(
+                                draggedTaskId &&
+                                  draggedTaskId !== item.id &&
+                                  "pointer-events-none",
+                              )}
+                            >
+                              <TaskCard
+                                id={item.id}
+                                jobId={item.jobId}
+                                productCode={item.productCode}
+                                process={item.process}
+                                targetQty={item.targetQty}
+                                completedQty={item.completedQty}
+                                status={item.status}
+                                readOnly={item.status !== "pending"}
+                                isDragging={draggedTaskId === item.id}
+                                onDragStart={(e) => handleDragStart(e, item.id)}
+                                onDragEnd={() => setDraggedTaskId(null)}
+                                onClick={() => {
+                                  setSelectedJobDetail({
+                                    ...item,
+                                    equipmentName: machine.name,
+                                    equipmentCode: machine.code,
+                                  });
+                                  setJobDetailModalOpen(true);
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
                       </td>
                     );
                   })}
@@ -830,7 +934,7 @@ export default function WeeklyPlanPage() {
               <span className="font-semibold text-sm">Danh sách nhiệm vụ</span>
             </div>
             <span className="text-xs text-slate-500 bg-slate-100 px-2 py-1 rounded-full">
-              {tasks.length} nhiệm vụ
+              {filteredTasksForView.length} nhiệm vụ
             </span>
           </div>
           <div className="overflow-y-auto flex-1 space-y-2 p-3">
@@ -900,12 +1004,14 @@ export default function WeeklyPlanPage() {
                 }}
                 className="border rounded p-1 bg-white outline-none cursor-pointer"
               >
+                <option value={5}>5</option>
                 <option value={10}>10</option>
                 <option value={25}>25</option>
-                <option value={50}>50</option>
               </select>
-              <span className="hidden sm:inline">tổng số {tasks.length}</span>
-              <span className="sm:hidden">/ {tasks.length}</span>
+              <span className="hidden sm:inline">
+                tổng số {filteredTasksForView.length}
+              </span>
+              <span className="sm:hidden">/ {filteredTasksForView.length}</span>
             </div>
             <div className="flex items-center gap-1">
               <Button
@@ -1084,6 +1190,14 @@ export default function WeeklyPlanPage() {
         open={jobDetailModalOpen}
         onOpenChange={setJobDetailModalOpen}
         task={selectedJobDetail}
+        onDelete={(id: string) => {
+          deleteTask(id);
+          setJobDetailModalOpen(false);
+        }}
+        onSave={(id: string, updates: any) => {
+          updateTask(id, updates);
+          setJobDetailModalOpen(false);
+        }}
       />
     </div>
   );
