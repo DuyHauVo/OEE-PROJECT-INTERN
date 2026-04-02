@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
 import { AlertTriangle, ArrowLeft, Pause, Play, Plus, Save, Square, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -14,7 +13,7 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { OEEMetricsCard } from "./oee-metrics-card"
 import type { ProductionAssignment } from "@/lib/types"
-import { oeeTelemetryApi } from "@/features/oee-telemetry/api/oee-telemetry.api"
+import { useRealtimeAsset } from "@/features/realtime/hooks/useRealtimeAsset"
 
 type NgEntry = { id: string; time: string; quantity: number; reason: string }
 type StoppageEntry = { id: string; time: string; interval: string; reason: string }
@@ -52,8 +51,6 @@ interface ProductionUpdateDialogProps {
 }
 
 const iotStoppageIntervals = ["06:12 – 06:28", "07:45 – 07:52", "09:03 – 09:34"]
-
-const MACHINE_OPERATION_REFETCH_MS = 5 * 1000 // 5 seconds
 
 const clampInt = (value: unknown, fallback = 0) => {
   const n = typeof value === "number" ? value : parseInt(String(value ?? ""), 10)
@@ -141,16 +138,12 @@ export function ProductionUpdateDialog({
     return () => clearInterval(interval)
   }, [isRunning, isPaused])
 
-  const operationQuery = useQuery({
-    queryKey: ["oee-telemetry", "machine-operation", selectedTask?.id],
-    enabled: Boolean(open && selectedTask?.id && !readOnly && initialData?.logStatus !== "COMPLETED"),
-    queryFn: () =>
-      oeeTelemetryApi.getMachineOperationByAssignment(selectedTask!.id),
-    refetchInterval: open ? MACHINE_OPERATION_REFETCH_MS : false,
-    staleTime: MACHINE_OPERATION_REFETCH_MS - 60_000,
-  })
-
-  const op = operationQuery.data
+  const realtimeEnabled = Boolean(
+    open && selectedTask?.equipmentId && !readOnly && initialData?.logStatus !== "COMPLETED",
+  )
+  const { data: realtimeData, jobCompleted } = useRealtimeAsset(
+    realtimeEnabled ? selectedTask?.equipmentId : undefined,
+  )
 
   const currentWaitTime = useMemo(() => {
     if (!isPaused || pauseStartTime === null) return totalWaitTime
@@ -160,13 +153,13 @@ export function ProductionUpdateDialog({
 
   const waitSeconds = readOnly
     ? (initialData?.idleTime ?? 0)
-    : (op?.idleTime ?? currentWaitTime)
+    : (realtimeData?.idleTimeSec ?? currentWaitTime)
   const runSeconds = readOnly
     ? (initialData?.runTime ?? 0)
-    : (op?.runTime ?? runningTime)
+    : (realtimeData?.runTimeSec ?? runningTime)
   const stopSeconds = readOnly
     ? (initialData?.stopTime ?? 0)
-    : (op?.stopTime ?? 0)
+    : (realtimeData?.stopTimeSec ?? 0)
 
   const oeeMetrics = useMemo(() => {
     const availabilityBase = Math.max(1, runSeconds + waitSeconds)
@@ -194,13 +187,13 @@ export function ProductionUpdateDialog({
   )
 
   const machineRealtimeStatusLabel = useMemo(() => {
-    const status = op?.machineStatus
-    if (!status) return isPaused ? "Tạm dừng" : "—"
-    if (status === "Run") return "Đang chạy"
-    if (status === "Idle") return "Chờ"
-    if (status === "Stop") return "Dừng"
+    const status = realtimeData?.machineStatus
+    if (status === undefined || status === null || Number.isNaN(status)) return isPaused ? "Tạm dừng" : "—"
+    if (status === 1) return "Đang chạy"
+    if (status === 2) return "Chờ"
+    if (status === 0) return "Dừng"
     return "Offline"
-  }, [op?.machineStatus, isPaused])
+  }, [realtimeData?.machineStatus, isPaused])
 
   const payload = useMemo(
     () => ({
@@ -289,10 +282,19 @@ export function ProductionUpdateDialog({
     if (!open) return
     if (readOnly) return
     if (isCumulativeDirty) return
-    const next = clampInt(op?.cumulativeQuantity, 0)
+    const next = clampInt(realtimeData?.cumulativeQty, 0)
     if (next < (updateForm.ngQuantity || 0)) return
     setUpdateForm((f) => (f.cumulativeQuantity === next ? f : { ...f, cumulativeQuantity: next }))
-  }, [open, readOnly, isCumulativeDirty, op?.cumulativeQuantity, updateForm.ngQuantity])
+    setCompleteForm((f) => (f.actualQuantity === next ? f : { ...f, actualQuantity: next }))
+  }, [open, readOnly, isCumulativeDirty, realtimeData?.cumulativeQty, updateForm.ngQuantity])
+
+  useEffect(() => {
+    if (!open) return
+    if (!jobCompleted) return
+    const oee = jobCompleted.oeePct
+    toast.success(`Job completed${typeof oee === "number" ? ` • OEE ${oee.toFixed(2)}%` : ""}`)
+    onOpenChange(false)
+  }, [open, jobCompleted, onOpenChange])
 
   const handleRemoveNgEntry = (entryId: string) => {
     if (readOnly) return
@@ -437,7 +439,7 @@ export function ProductionUpdateDialog({
             <div>
               <Label className="text-xs text-slate-500">Tổng thời gian lỗi</Label>
               <div className="mt-1 text-center py-2 rounded-md font-mono font-bold border bg-rose-50 text-rose-700 border-rose-300">
-                {formatTime(readOnly ? stopSeconds : (op?.stopTime ?? 0))}
+                {formatTime(stopSeconds)}
               </div>
             </div>
           </div>
