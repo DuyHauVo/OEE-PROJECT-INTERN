@@ -211,3 +211,28 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Custom Themed Scrollbar */
+.scrollbar-themed {
+  scrollbar-width: thin;
+  scrollbar-color: var(--primary) transparent;
+}
+
+.scrollbar-themed::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.scrollbar-themed::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: var(--radius);
+}
+
+.scrollbar-themed::-webkit-scrollbar-thumb {
+  background: var(--primary);
+  border-radius: var(--radius);
+}
+
+.scrollbar-themed::-webkit-scrollbar-thumb:hover {
+  background: var(--ring);
+}
