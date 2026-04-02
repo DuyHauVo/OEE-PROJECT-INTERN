@@ -192,7 +192,7 @@ export function AreaLevelSetup({
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">
                     {l.name}
                   </span>
-                  <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                  <div className="flex items-center gap-0.5 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100">
                     {onQuickAddArea && (
                       <Button
                         type="button"
@@ -226,7 +226,7 @@ export function AreaLevelSetup({
                   <Badge
                     variant="secondary"
                     className={cn(
-                      'h-4 shrink-0 px-1.5 py-0 text-[10px] font-medium group-hover:hidden',
+                      'hidden lg:inline-flex h-4 shrink-0 px-1.5 py-0 text-[10px] font-medium lg:group-hover:hidden',
                       levelBadgeMutedBg(p.dotClass),
                       p.iconClass,
                     )}
