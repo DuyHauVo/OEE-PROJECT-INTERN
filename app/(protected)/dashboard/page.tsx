@@ -56,31 +56,31 @@ function getCardTheme(status: string) {
   switch (status) {
     case "running":
       return {
-        headerBg: "bg-[#4ade80]", // green-400
-        bodyBg: "bg-[#86efac]",   // green-300
-        ringValue: "text-[#166534]", // dark green
-        ringTrack: "text-[#bbf7d0]", // light green
+        headerBg: "bg-[#16a34a]", // green-600
+        bodyBg: "bg-[#22c55e]",   // green-500
+        ringValue: "text-[#052e16]", // green-950
+        ringTrack: "text-[#86efac]", // green-300
       }
     case "idle":
       return {
-        headerBg: "bg-orange-400",
-        bodyBg: "bg-orange-300",
-        ringValue: "text-orange-800",
-        ringTrack: "text-orange-200",
+        headerBg: "bg-orange-600",
+        bodyBg: "bg-orange-500",
+        ringValue: "text-orange-950",
+        ringTrack: "text-orange-300",
       }
     case "error":
       return {
-        headerBg: "bg-red-500",
-        bodyBg: "bg-red-400",
-        ringValue: "text-red-900",
-        ringTrack: "text-red-200",
+        headerBg: "bg-red-700",
+        bodyBg: "bg-red-600",
+        ringValue: "text-red-950",
+        ringTrack: "text-red-300",
       }
     default:
       return {
-        headerBg: "bg-slate-400",
-        bodyBg: "bg-slate-300",
-        ringValue: "text-slate-700",
-        ringTrack: "text-slate-200",
+        headerBg: "bg-slate-600",
+        bodyBg: "bg-slate-500",
+        ringValue: "text-slate-900",
+        ringTrack: "text-slate-300",
       }
   }
 }

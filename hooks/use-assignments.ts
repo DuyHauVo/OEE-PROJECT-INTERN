@@ -21,6 +21,7 @@ import {
 
 export interface AssignmentsUiState {
   tasks: ProductionAssignment[]
+  pendingTasks: ProductionAssignment[]
   productionData: Map<string, TaskProductionData>
   addTask: (task: Omit<ProductionAssignment, 'id' | 'jobId'> & { id?: string; jobId?: string }) => void
   updateTask: (id: string, updates: Partial<ProductionAssignment>) => void
@@ -48,6 +49,11 @@ export function useAssignments(): AssignmentsUiState {
   const tasks = useMemo(
     () => (data || []).map(toProductionAssignment),
     [data],
+  )
+  
+  const pendingTasks = useMemo(
+    () => tasks.filter((t) => t.status === 'pending'),
+    [tasks]
   )
 
   const addTask = (task: Omit<ProductionAssignment, 'id' | 'jobId'> & { id?: string; jobId?: string }) => {
@@ -102,6 +108,7 @@ export function useAssignments(): AssignmentsUiState {
 
   return {
     tasks,
+    pendingTasks,
     productionData,
     addTask,
     updateTask,

@@ -8,6 +8,15 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { TenantSettingsTable } from "@/features/system-settings/components/TenantSettingsTable"
+import {
   Settings,
   Globe,
   Server,
@@ -19,9 +28,10 @@ import {
   Wifi,
   Eye,
   EyeOff,
+  Loader2,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { useTestThingsboardConnection } from "@/features/system-settings/hooks/useSystemSettings"
+import { useTestThingsboardConnection, useTenantSettingsQuery, useUpdateThingsboardConnection } from "@/features/system-settings/hooks/useSystemSettings"
 
 type ConnectionStatus = "connected" | "disconnected" | "error" | "testing"
 
@@ -44,6 +54,8 @@ export default function SettingsGeneralPage() {
   const [showPassword, setShowPassword] = useState(false)
 
   const testConnection = useTestThingsboardConnection()
+  const updateConnection = useUpdateThingsboardConnection()
+  const { data: tenantSetting, isLoading: isLoadingTenant } = useTenantSettingsQuery()
 
   const updateConfig = <K extends keyof ThingsBoardConfig>(key: K, value: ThingsBoardConfig[K]) => {
     setConfig((prev) => ({ ...prev, [key]: value }))
@@ -71,6 +83,14 @@ export default function SettingsGeneralPage() {
         },
       },
     )
+  }
+
+  const handleUpdateConnection = () => {
+    updateConnection.mutate({
+      thingsboardUrl: config.serverUrl,
+      thingsboardUsername: config.customerUsername,
+      thingsboardPassword: config.customerPassword,
+    })
   }
 
   const getStatusBadge = () => {
@@ -229,10 +249,18 @@ export default function SettingsGeneralPage() {
                     )}
                   </Button>
                   <Button
-                    onClick={() => { }}
-                    className="flex-1 sm:flex-none"
+                    onClick={handleUpdateConnection}
+                    disabled={updateConnection.isPending || !config.serverUrl || !config.customerUsername}
+                    className="flex-1 sm:flex-none min-w-[120px]"
                   >
-                    Save Changes
+                    {updateConnection.isPending ? (
+                      <>
+                        <Spinner className="h-4 w-4 mr-2" />
+                        Updating...
+                      </>
+                    ) : (
+                      "Update"
+                    )}
                   </Button>
                 </div>
               </CardContent>
@@ -306,7 +334,19 @@ export default function SettingsGeneralPage() {
             </Card>
           </div>
         </div>
+
+        {/* Available DataHubs */}
+        <TenantSettingsTable
+          onRowSelect={(setting) => {
+            setConfig({
+              serverUrl: setting.thingsboardUrl || "",
+              customerUsername: setting.thingsboardUsername || "",
+              customerPassword: setting.thingsboardPasswordEncrypted || "",
+            })
+          }}
+        />
       </div>
     </>
   )
 }
+
