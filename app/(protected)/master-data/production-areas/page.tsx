@@ -1,9 +1,15 @@
 'use client'
 
 import React, { useState, useMemo, useEffect, useRef } from 'react'
-import { Search, Plus, FileDown, ChevronRight } from 'lucide-react'
+import { Search, Plus, FileDown, ChevronRight, Layers, LayoutGrid } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion'
 import { DeleteDialog } from '@/components/oee/delete-dialog'
 import {
   useGroupNodes,
@@ -258,8 +264,9 @@ export default function ProductionAreasPage() {
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 gap-6 overflow-hidden">
-        <div className="flex w-80 shrink-0 flex-col gap-3 overflow-hidden">
+      <div className="flex min-h-0 flex-1 gap-6 overflow-hidden flex-col lg:flex-row">
+        {/* Desktop Sidebar (hidden on mobile) */}
+        <div className="hidden lg:flex w-80 shrink-0 flex-col gap-3 overflow-hidden">
           <div className="flex max-h-[42vh] min-h-0 flex-col overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
             <AreaLevelSetup
               levels={apiLevels}
@@ -309,60 +316,133 @@ export default function ProductionAreasPage() {
             />
           </div>
         </div>
+        
+        {/* Mobile Accordion Sidebar (hidden on desktop) */}
+        <div className="lg:hidden shrink-0 z-10 w-full">
+          <Accordion type="single" collapsible defaultValue="area-tree" className="w-full space-y-2">
+            <AccordionItem value="level-setup" className="border rounded-xl bg-card shadow-sm overflow-hidden px-1">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline [&[data-state=open]]:border-b">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <Layers className="h-4 w-4 text-primary" />
+                  <span>Thiết lập tầng</span>
+                </div>
+              </AccordionTrigger>
+              <AccordionContent className="p-0">
+                <div className="max-h-[45vh] overflow-y-auto pt-2">
+                  <AreaLevelSetup
+                    levels={apiLevels}
+                    areaCountByLevelId={(id) =>
+                      areas.filter((a) => a.levelId === id).length
+                    }
+                    onQuickAddArea={
+                      canEdit
+                        ? (levelId) => {
+                            setEditingArea(null)
+                            setQuickCreateFromLevelId(levelId)
+                            setAreaDialogOpen(true)
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+            
+            <AccordionItem value="area-tree" className="border rounded-xl bg-card shadow-sm overflow-hidden px-1">
+              <AccordionTrigger className="px-3 py-2 hover:no-underline [&[data-state=open]]:border-b">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <LayoutGrid className="h-4 w-4 text-primary" />
+                  <span>Bảng phân tầng</span>
+                </div>
+              </AccordionTrigger>
+              <AccordionContent className="p-0">
+                <div className="max-h-[45vh] overflow-y-auto pt-2">
+                  <AreaTree
+                    areas={areas}
+                    levels={uiLevels}
+                    selectedNode={selectedNode}
+                    setSelectedNode={setSelectedNode}
+                    onEdit={
+                      canEdit
+                        ? (area) => {
+                            setQuickCreateFromLevelId(null)
+                            setEditingArea(area as AreaRow)
+                            setAreaDialogOpen(true)
+                          }
+                        : undefined
+                    }
+                    onDelete={
+                      canDelete
+                        ? (area) => {
+                            setDeletingArea(area as AreaRow)
+                            setDeleteDialogOpen(true)
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden">
-          <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
-            <nav className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-sm text-muted-foreground">
-              {breadcrumb.map((crumb, i) => (
-                <React.Fragment key={crumb.id ?? 'root'}>
-                  {i > 0 && (
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-50" />
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setSelectedNode(crumb.id)}
-                    className={cn(
-                      'truncate rounded px-1.5 py-0.5 transition-colors hover:bg-muted hover:text-foreground',
-                      (crumb.id === null
-                        ? selectedNode === null
-                        : selectedNode === crumb.id) &&
-                        'font-medium text-primary',
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-border/60 pb-3">
+            <div className="flex justify-center md:justify-start w-full md:w-auto overflow-hidden">
+              <nav className="flex min-w-0 flex-wrap items-center justify-center md:justify-start gap-1 text-sm text-muted-foreground w-full">
+                {breadcrumb.map((crumb, i) => (
+                  <React.Fragment key={crumb.id ?? 'root'}>
+                    {i > 0 && (
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-50" />
                     )}
-                  >
-                    {crumb.label}
-                  </button>
-                </React.Fragment>
-              ))}
-            </nav>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative w-48 min-w-[160px]">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedNode(crumb.id)}
+                      className={cn(
+                        'truncate rounded px-1.5 py-0.5 transition-colors hover:bg-muted hover:text-foreground',
+                        (crumb.id === null
+                          ? selectedNode === null
+                          : selectedNode === crumb.id) &&
+                          'font-medium text-primary',
+                      )}
+                    >
+                      {crumb.label}
+                    </button>
+                  </React.Fragment>
+                ))}
+              </nav>
+            </div>
+            <div className="flex flex-col sm:flex-row items-center gap-2 w-full md:w-auto">
+              <div className="relative w-full sm:w-48 sm:min-w-[160px]">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Tìm kiếm"
-                  className="h-9 pl-9"
+                  className="h-9 pl-9 w-full"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9"
-                onClick={handleExportExcel}
-              >
-                <FileDown className="mr-2 h-4 w-4" /> Xuất File
-              </Button>
-              <Button
-                size="sm"
-                className="h-9 bg-primary hover:bg-primary/90 text-primary-foreground"
-                onClick={() => {
-                  setQuickCreateFromLevelId(null)
-                  setEditingArea(null)
-                  setAreaDialogOpen(true)
-                }}
-              >
-                <Plus className="mr-2 h-4 w-4" /> Thêm mới
-              </Button>
+              <div className="flex items-center justify-center gap-2 w-full sm:w-auto">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 flex-1 sm:flex-none whitespace-nowrap"
+                  onClick={handleExportExcel}
+                >
+                  <FileDown className="mr-2 h-4 w-4" /> Xuất File
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-9 bg-primary hover:bg-primary/90 text-primary-foreground flex-1 sm:flex-none whitespace-nowrap"
+                  onClick={() => {
+                    setQuickCreateFromLevelId(null)
+                    setEditingArea(null)
+                    setAreaDialogOpen(true)
+                  }}
+                >
+                  <Plus className="mr-2 h-4 w-4" /> Thêm mới
+                </Button>
+              </div>
             </div>
           </div>
 
@@ -372,6 +452,7 @@ export default function ProductionAreasPage() {
               levelsById={levelsById}
               parentName={parentName}
               selectedIds={selectedIds}
+              onNavigate={(id) => setSelectedNode(id)}
               onToggleRow={toggleRow}
               onToggleAllVisible={toggleAllVisible}
               onEdit={

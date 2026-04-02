@@ -131,7 +131,7 @@ export function AreaTree({
             </Badge>
           )}
           {(onEdit || onDelete) && (
-            <div className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div className="flex shrink-0 items-center gap-0.5 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
               {onEdit && (
                 <button
                   type="button"
