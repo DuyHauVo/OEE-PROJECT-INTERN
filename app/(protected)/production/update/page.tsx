@@ -69,6 +69,7 @@ const normalizeDisplayStatus = (
   taskStatus: ProductionAssignment["status"],
   logStatus?: "IN_PROGRESS" | "PAUSED" | "COMPLETED",
 ): "pending" | "in-progress" | "completed" | "stopped" => {
+  if (taskStatus === "completed") return "completed";
   if (logStatus === "PAUSED") return "stopped";
   if (logStatus === "COMPLETED") return "completed";
   if (logStatus === "IN_PROGRESS") return "in-progress";
@@ -91,7 +92,7 @@ export default function ProductionUpdatePage() {
   // List view state
   const [filterTaskCode, setFilterTaskCode] = useState("");
   const [filterEquipment, setFilterEquipment] = useState("all");
-  const [filterStatus, setFilterStatus] = useState("all");
+  const [filterStatus, setFilterStatus] = useState("in-progress");
 
   // View and Pagination state
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
@@ -154,7 +155,10 @@ export default function ProductionUpdatePage() {
 
   const filteredTasks = useMemo(() => {
     return tasks.filter((task) => {
-      const latestLog = productionLogs.find((l) => l.jobId === task.jobId);
+      const logsForTask = productionLogs
+        .filter((l) => l.assignmentId === task.id)
+        .sort((a, b) => new Date(b.actualStartTime || 0).getTime() - new Date(a.actualStartTime || 0).getTime());
+      const latestLog = logsForTask[0];
       const displayStatus = normalizeDisplayStatus(
         task.status,
         latestLog?.status,
@@ -206,6 +210,15 @@ export default function ProductionUpdatePage() {
   };
 
   const handleTaskClick = async (task: Task) => {
+    // Important: do not start production from "Cập nhật tiến độ sản xuất"
+    // for tasks that are still waiting/pending.
+    if (task.status === "pending") {
+      toast.message("Lệnh đang ở trạng thái Chờ", {
+        description: "Vui lòng bắt đầu sản xuất ở màn Bắt đầu sản xuất trước khi cập nhật tiến độ.",
+      });
+      return;
+    }
+
     try {
       const logId =
         task.status === "completed"
@@ -359,7 +372,7 @@ export default function ProductionUpdatePage() {
               onClick={() => {
                 setFilterTaskCode("");
                 setFilterEquipment("all");
-                setFilterStatus("all");
+                setFilterStatus("in-progress");
               }}
             >
               <RefreshCw className="h-4 w-4" />
@@ -418,9 +431,10 @@ export default function ProductionUpdatePage() {
                 ) : (
                   paginatedTasks.map((task, idx) => {
                     const absoluteIdx = (currentPage - 1) * pageSize + idx + 1;
-                    const log = productionLogs.find(
-                      (l) => l.jobId === task.jobId,
-                    );
+                    const logsForTask = productionLogs
+                      .filter((l) => l.assignmentId === task.id)
+                      .sort((a, b) => new Date(b.actualStartTime || 0).getTime() - new Date(a.actualStartTime || 0).getTime());
+                    const log = logsForTask[0];
                     const displayStatus = normalizeDisplayStatus(
                       task.status,
                       log?.status,
@@ -471,19 +485,24 @@ export default function ProductionUpdatePage() {
                           </StatusBadge>
                         </td>
                         <td className="px-3 md:px-4 py-3 flex justify-center">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="min-h-10 min-w-10 touch-manipulation"
-                            onClick={() => void handleTaskClick(task)}
-                            title={
-                              task.status === "completed"
-                                ? "Xem chi tiết (đã hoàn thành)"
-                                : "Cập nhật sản xuất"
-                            }
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Button>
+                          {displayStatus === "in-progress" ||
+                          displayStatus === "completed" ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="min-h-10 min-w-10 touch-manipulation"
+                              onClick={() => void handleTaskClick(task)}
+                              title={
+                                task.status === "completed"
+                                  ? "Xem chi tiết (đã hoàn thành)"
+                                  : "Cập nhật sản xuất"
+                              }
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -503,7 +522,10 @@ export default function ProductionUpdatePage() {
             </div>
           ) : (
             paginatedTasks.map((task) => {
-              const log = productionLogs.find((l) => l.jobId === task.jobId);
+              const logsForTask = productionLogs
+                .filter((l) => l.assignmentId === task.id)
+                .sort((a, b) => new Date(b.actualStartTime || 0).getTime() - new Date(a.actualStartTime || 0).getTime());
+              const log = logsForTask[0];
               const displayStatus = normalizeDisplayStatus(
                 task.status,
                 log?.status,
@@ -583,20 +605,23 @@ export default function ProductionUpdatePage() {
                   </div>
 
                   <div className="mt-4 pt-3 border-t flex justify-end">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleTaskClick(task);
-                      }}
-                      className="w-full sm:w-auto font-medium"
-                    >
-                      <Eye className="h-4 w-4 mr-2" />
-                      {task.status === "completed"
-                        ? "Xem chi tiết"
-                        : "Cập nhật"}
-                    </Button>
+                    {displayStatus === "in-progress" ||
+                    displayStatus === "completed" ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleTaskClick(task);
+                        }}
+                        className="w-full sm:w-auto font-medium"
+                      >
+                        <Eye className="h-4 w-4 mr-2" />
+                        {task.status === "completed" ? "Xem chi tiết" : "Cập nhật"}
+                      </Button>
+                    ) : (
+                      <span className="text-muted-foreground w-full text-right">-</span>
+                    )}
                   </div>
                 </Card>
               );
