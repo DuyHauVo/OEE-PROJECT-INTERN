@@ -94,6 +94,7 @@ export default function DataHubPage() {
   const [selectedDevices, setSelectedDevices] = useState<string[]>([])
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [newGatewayName, setNewGatewayName] = useState("")
+  const [newGatewayLabel, setNewGatewayLabel] = useState("")
   
   // Delete confirm state
   const [deviceToDelete, setDeviceToDelete] = useState<IotDevice | null>(null)
@@ -469,7 +470,7 @@ export default function DataHubPage() {
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="gateway-name" className="text-xs uppercase tracking-wider text-muted-foreground">
-                Gateway Name
+                Gateway Name <span className="text-red-500">*</span>
               </Label>
               <Input
                 id="gateway-name"
@@ -480,10 +481,47 @@ export default function DataHubPage() {
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && newGatewayName.trim()) {
                     createDevice.mutate(
-                      { name: newGatewayName.trim() },
+                      { 
+                        name: newGatewayName.trim(),
+                        ...(newGatewayLabel.trim() ? { label: newGatewayLabel.trim() } : {})
+                      },
                       {
                         onSuccess: () => {
                           setNewGatewayName("")
+                          setNewGatewayLabel("")
+                          setIsCreateModalOpen(false)
+                        },
+                      }
+                    )
+                  }
+                }}
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <div className="flex justify-between items-center">
+                <Label htmlFor="gateway-label" className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Gateway Label
+                </Label>
+                <span className="text-xs text-muted-foreground">(optional)</span>
+              </div>
+              <Input
+                id="gateway-label"
+                placeholder="e.g. Factory A - Line 1"
+                value={newGatewayLabel}
+                onChange={(e) => setNewGatewayLabel(e.target.value)}
+                className="bg-muted/30"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && newGatewayName.trim()) {
+                    createDevice.mutate(
+                      { 
+                        name: newGatewayName.trim(),
+                        ...(newGatewayLabel.trim() ? { label: newGatewayLabel.trim() } : {})
+                      },
+                      {
+                        onSuccess: () => {
+                          setNewGatewayName("")
+                          setNewGatewayLabel("")
                           setIsCreateModalOpen(false)
                         },
                       }
@@ -501,10 +539,14 @@ export default function DataHubPage() {
             <Button
               onClick={() => {
                 createDevice.mutate(
-                  { name: newGatewayName.trim() },
+                  { 
+                    name: newGatewayName.trim(),
+                    ...(newGatewayLabel.trim() ? { label: newGatewayLabel.trim() } : {})
+                  },
                   {
                     onSuccess: () => {
                       setNewGatewayName("")
+                      setNewGatewayLabel("")
                       setIsCreateModalOpen(false)
                     },
                   }

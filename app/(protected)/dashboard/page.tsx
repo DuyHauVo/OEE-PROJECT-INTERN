@@ -52,17 +52,46 @@ function outputPct(actual: number, target: number) {
   return target > 0 ? (actual / target) * 100 : 0
 }
 
-// ─── MachineCard — owns its own tick so the parent never re-renders per-second ─
+function getCardTheme(status: string) {
+  switch (status) {
+    case "running":
+      return {
+        headerBg: "bg-[#4ade80]", // green-400
+        bodyBg: "bg-[#86efac]",   // green-300
+        ringValue: "text-[#166534]", // dark green
+        ringTrack: "text-[#bbf7d0]", // light green
+      }
+    case "idle":
+      return {
+        headerBg: "bg-orange-400",
+        bodyBg: "bg-orange-300",
+        ringValue: "text-orange-800",
+        ringTrack: "text-orange-200",
+      }
+    case "error":
+      return {
+        headerBg: "bg-red-500",
+        bodyBg: "bg-red-400",
+        ringValue: "text-red-900",
+        ringTrack: "text-red-200",
+      }
+    default:
+      return {
+        headerBg: "bg-slate-400",
+        bodyBg: "bg-slate-300",
+        ringValue: "text-slate-700",
+        ringTrack: "text-slate-200",
+      }
+  }
+}
 
 function MachineCard({ machine }: { machine: DashboardMachine }) {
   const [timerSec, setTimerSec] = useState(machine.runTimeSec)
 
-  // Sync to server value whenever a new poll arrives
   useEffect(() => {
     setTimerSec(machine.runTimeSec)
   }, [machine.runTimeSec])
 
-  // Tick only while running
   useEffect(() => {
     if (machine.status !== "running") return
     const id = setInterval(() => setTimerSec((t) => t + 1), 1000)
@@ -70,80 +99,74 @@ function MachineCard({ machine }: { machine: DashboardMachine }) {
   }, [machine.status])
 
   const displayTime = formatSec(timerSec)
-  const statusLabel = (() => {
-    switch (machine.status) {
-      case "running": return `RUN – ${displayTime}`
-      case "idle":    return `IDLE – ${displayTime}${machine.alert ? ` | Lý do: ${machine.alert}` : ""}`
-      case "error":   return `ERROR – ${displayTime} | Lý do: ${machine.alert || ""}`
-      default:        return "PENDING"
-    }
-  })()
-
-  const pct = outputPct(machine.actualQty, machine.targetQty)
+  const theme = getCardTheme(machine.status)
   const isError = machine.status === "error"
+
+  const radius = 38
+  const circumference = 2 * Math.PI * radius
+  const strokeDasharray = `${(Math.min(machine.oee, 100) / 100) * circumference} ${circumference}`
 
   return (
     <div
       className={cn(
-        "rounded-xl shadow-lg overflow-hidden transition-all hover:shadow-xl hover:scale-105 bg-white",
-        getCardBorderColor(machine.status),
-        isError && "animate-pulse",
+        "rounded-xl shadow-lg border border-black/10 overflow-hidden transition-all hover:shadow-xl hover:scale-[1.02]",
+        isError && "animate-pulse"
       )}
       style={{ animation: isError ? "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite" : "none" }}
     >
       {/* Header */}
-      <div className="p-4 bg-slate-700 border-b border-slate-600">
-        <h3 className="text-xl font-bold text-center text-white">{machine.name}</h3>
-      </div>
-
-      {/* Status + Area */}
-      <div className="px-4 pt-4 flex items-center justify-between">
-        <span className="text-sm font-semibold text-slate-600">{machine.areaName}</span>
-        <span className={cn("px-3 py-1 rounded-full text-xs font-bold", getStatusColor(machine.status))}>
-          {machine.status.toUpperCase()}
-        </span>
-      </div>
-
-      {/* Status label */}
-      <div className="px-4 py-2 text-sm font-medium text-slate-600">{statusLabel}</div>
-
-      {/* OEE */}
-      <div className={cn("p-6 text-center", getOEEBgColor(machine.oee))}>
-        <p className="text-xs font-semibold text-slate-700 uppercase mb-2">OEE</p>
-        <p className={cn("text-4xl font-bold", getOEEColor(machine.oee))}>
-          {machine.oee.toFixed(1)}%
+      <div className={cn("pt-4 pb-3 flex flex-col items-center justify-center border-b border-black/5", theme.headerBg)}>
+        <h3 className="text-4xl font-bold tracking-tight text-black">{machine.name}</h3>
+        <p className="text-sm font-semibold tracking-wide text-black mt-1 uppercase">
+          {machine.status} - {displayTime}
         </p>
-        <div className="mt-2 flex justify-center gap-4 text-xs text-slate-600">
-          <span>A: {machine.availability.toFixed(0)}%</span>
-          <span>P: {machine.performance.toFixed(0)}%</span>
-          <span>Q: {machine.quality.toFixed(0)}%</span>
+      </div>
+
+      {/* Body */}
+      <div className={cn("p-6 flex flex-col items-center space-y-8", theme.bodyBg)}>
+        {/* OEE Donut Chart */}
+        <div className="relative w-56 h-56">
+          <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+            <circle
+              cx="50" cy="50" r={radius}
+              stroke="currentColor" strokeWidth="12" fill="none"
+              className={theme.ringTrack}
+            />
+            <circle
+              cx="50" cy="50" r={radius}
+              stroke="currentColor" strokeWidth="12" fill="none"
+              strokeDasharray={strokeDasharray}
+              strokeLinecap="butt"
+              className={theme.ringValue}
+            />
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-[4rem] leading-none font-bold text-black tracking-tighter">
+              {machine.oee.toFixed(1)}
+            </span>
+            <span className="text-base font-bold text-black/80 mt-2">% OEE</span>
+          </div>
+        </div>
+
+        {/* Job & Output Info */}
+        <div className="w-full flex items-end justify-between px-2">
+          <div className="text-left">
+            <p className="text-xs font-bold text-black/60 uppercase tracking-widest mb-1">Mã SP</p>
+            <p className="text-[1.1rem] font-bold text-black">{machine.jobId || "---"}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs font-bold text-black/60 uppercase tracking-widest mb-1">Sản lượng</p>
+            <p className="text-[1.1rem] font-bold text-black">
+              {machine.actualQty.toLocaleString("en-US")} / {machine.targetQty.toLocaleString("en-US")}
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* Job + Output */}
-      <div className="p-4 space-y-3 bg-slate-50">
-        <div className="grid grid-cols-2 gap-3 text-sm">
-          <div>
-            <p className="text-xs text-slate-600 uppercase tracking-wide mb-1 font-semibold">Mã nhiệm vụ</p>
-            <p className="text-slate-700 font-bold text-sm">{machine.jobId || "—"}</p>
-          </div>
-          <div>
-            <p className="text-xs text-slate-600 uppercase tracking-wide mb-1 font-semibold">Sản lượng</p>
-            <p className="text-slate-700 font-bold text-sm">{machine.actualQty} / {machine.targetQty}</p>
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <div className="h-3 w-full bg-slate-300 rounded-full overflow-hidden">
-            <div
-              className={cn(
-                "h-full rounded-full transition-all",
-                machine.oee >= 80 ? "bg-green-500" : machine.oee >= 61 ? "bg-orange-400" : "bg-red-500",
-              )}
-              style={{ width: `${Math.min(pct, 100)}%` }}
-            />
-          </div>
-          <p className="text-xs text-slate-600 text-right font-medium">{pct.toFixed(1)}%</p>
-        </div>
+      {/* Footer */}
+      <div className={cn("py-3 px-6 flex justify-between items-center bg-black/5 backdrop-blur-sm border-t border-black/10", theme.bodyBg)}>
+        <span className="text-xs font-bold text-black/80">08:00 - 17:20</span>
+        <span className="text-xs font-bold text-black/80">Tỷ lệ chạy: {machine.availability.toFixed(1)}%</span>
       </div>
     </div>
   )
