@@ -50,9 +50,15 @@ export default function DailyProductionReportPage() {
 
   const [datePickerOpen, setDatePickerOpen] = useState(false)
   const selectedRange = useMemo(() => {
-    const from = filters.startDate ? new Date(filters.startDate) : undefined
-    const to = filters.endDate ? new Date(filters.endDate) : undefined
-    return { from, to }
+    const parseLocal = (dStr: string) => {
+      if (!dStr) return undefined
+      const [y, m, d] = dStr.split('-').map(Number)
+      return new Date(y, m - 1, d)
+    }
+    return { 
+      from: filters.startDate ? parseLocal(filters.startDate) : undefined, 
+      to: filters.endDate ? parseLocal(filters.endDate) : undefined 
+    }
   }, [filters.startDate, filters.endDate])
 
   const statusQuery = useMemo(() => {
@@ -221,8 +227,12 @@ export default function DailyProductionReportPage() {
                     mode="range"
                     selected={{ from: selectedRange.from, to: selectedRange.to }}
                     onSelect={(range: any) => {
-                      const from = range?.from ? toDateString(range.from) : todayStr
-                      const to = range?.to ? toDateString(range.to) : from
+                      if (!range) {
+                        setFilters((prev) => ({ ...prev, startDate: "", endDate: "" }))
+                        return
+                      }
+                      const from = range.from ? toDateString(range.from) : ""
+                      const to = range.to ? toDateString(range.to) : ""
                       setFilters((prev) => ({ ...prev, startDate: from, endDate: to }))
                     }}
                     initialFocus
@@ -270,10 +280,13 @@ export default function DailyProductionReportPage() {
                   <TableHead className="px-2 py-2 text-[12px] font-semibold uppercase whitespace-nowrap">Công đoạn</TableHead>
                   <TableHead className="px-2 py-2 text-[12px] font-semibold uppercase whitespace-nowrap">Máy</TableHead>
                   <TableHead className="px-2 py-2 text-[12px] font-semibold uppercase whitespace-nowrap text-right">SL Thực tế</TableHead>
+                  <TableHead className="px-2 py-2 text-[12px] font-semibold uppercase whitespace-nowrap text-right text-violet-600">SL IoT</TableHead>
                   <TableHead className="px-2 py-2 text-[12px] font-semibold uppercase whitespace-nowrap text-right">SL Ng</TableHead>
                   <TableHead className="px-2 py-2 text-[12px] font-semibold uppercase whitespace-nowrap text-center">Bắt đầu</TableHead>
                   <TableHead className="px-2 py-2 text-[12px] font-semibold uppercase whitespace-nowrap text-center">Kết thúc</TableHead>
                   <TableHead className="px-2 py-2 text-[12px] font-semibold uppercase whitespace-nowrap text-right">Chạy(h)</TableHead>
+                  <TableHead className="px-2 py-2 text-[12px] font-semibold uppercase whitespace-nowrap text-right">Dừng(h)</TableHead>
+                  <TableHead className="px-2 py-2 text-[12px] font-semibold uppercase whitespace-nowrap text-right">Chờ(h)</TableHead>
                   <TableHead className="px-2 py-2 text-[12px] font-semibold uppercase whitespace-nowrap text-right">A(%)</TableHead>
                   <TableHead className="px-2 py-2 text-[12px] font-semibold uppercase whitespace-nowrap text-right">P(%)</TableHead>
                   <TableHead className="px-2 py-2 text-[12px] font-semibold uppercase whitespace-nowrap text-right">Q(%)</TableHead>
@@ -290,13 +303,13 @@ export default function DailyProductionReportPage() {
                   </TableRow>
                 ) : reportQuery.isError ? (
                   <TableRow>
-                    <TableCell colSpan={17} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={19} className="text-center py-8 text-muted-foreground">
                       Không thể tải báo cáo. Vui lòng thử lại.
                     </TableCell>
                   </TableRow>
                 ) : visibleData.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={17} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={19} className="text-center py-8 text-muted-foreground">
                       Không có dữ liệu phù hợp
                     </TableCell>
                   </TableRow>
@@ -306,6 +319,8 @@ export default function DailyProductionReportPage() {
                     const startTime = item.startTime ? new Date(item.startTime) : null
                     const endTime = item.endTime ? new Date(item.endTime) : null
                     const machineRunTimeHours = Number(item.runTimeSec || 0) / 3600
+                    const machineStopTimeHours = Number(item.stopTimeSec || 0) / 3600
+                    const machineIdleTimeHours = Number(item.idleTimeSec || 0) / 3600
                     const oee = Number(item.oeePct || 0)
                     const availability = Number(item.availabilityPct || 0)
                     const performance = Number(item.performancePct || 0)
@@ -324,14 +339,17 @@ export default function DailyProductionReportPage() {
                         <TableCell className="px-2 py-2 text-[12px] whitespace-nowrap truncate max-w-28" title={item.process}>{item.process}</TableCell>
                         <TableCell className="px-2 py-2 text-[12px] whitespace-nowrap truncate max-w-28" title={item.assetName}>{item.assetName}</TableCell>
                         <TableCell className="px-2 py-2 text-[12px] text-right font-semibold text-blue-600">{Number(item.actualQty || 0).toLocaleString()}</TableCell>
+                        <TableCell className="px-2 py-2 text-[12px] text-right font-semibold text-violet-600">{(item as any).iotQty || "-"}</TableCell>
                         <TableCell className="px-2 py-2 text-[12px] text-right text-red-600 font-semibold">{Number(item.ngQty || 0).toLocaleString()}</TableCell>
-                        <TableCell className="px-2 py-2 text-[12px] text-center">
-                          {startTime ? startTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : "-"}
+                        <TableCell className="px-2 py-2 text-[12px] text-center whitespace-nowrap">
+                          {startTime ? `${startTime.toLocaleDateString('vi-VN')} ${startTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : "-"}
                         </TableCell>
-                        <TableCell className="px-2 py-2 text-[12px] text-center">
-                          {endTime ? endTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : "-"}
+                        <TableCell className="px-2 py-2 text-[12px] text-center whitespace-nowrap">
+                          {endTime ? `${endTime.toLocaleDateString('vi-VN')} ${endTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : "-"}
                         </TableCell>
                         <TableCell className="px-2 py-2 text-[12px] text-right">{machineRunTimeHours.toFixed(2)}</TableCell>
+                        <TableCell className="px-2 py-2 text-[12px] text-right text-orange-600 font-medium">{machineStopTimeHours.toFixed(2)}</TableCell>
+                        <TableCell className="px-2 py-2 text-[12px] text-right text-amber-500 font-medium">{machineIdleTimeHours.toFixed(2)}</TableCell>
                         <TableCell className="px-2 py-2 text-[12px] text-right">{availability.toFixed(1)}</TableCell>
                         <TableCell className="px-2 py-2 text-[12px] text-right">{performance.toFixed(1)}</TableCell>
                         <TableCell className="px-2 py-2 text-[12px] text-right">{quality.toFixed(1)}</TableCell>

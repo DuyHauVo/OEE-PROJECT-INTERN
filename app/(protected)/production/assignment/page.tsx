@@ -59,7 +59,7 @@ import { useQueryClient, useQueries } from "@tanstack/react-query"
 import { PRODUCT_CYCLES_QUERY_KEY } from "@/features/asset/hooks/useProductCycles"
 
 export default function ProductionAssignmentPage() {
-  const { tasks, addTask, updateTask, deleteTask } = useAssignments()
+  const { tasks, pendingTasks, addTask, updateTask, deleteTask } = useAssignments()
   const queryClient = useQueryClient()
   const { createTask } = useProductionStore()
   const { data: assets = [] } = useAssets()
@@ -275,7 +275,7 @@ export default function ProductionAssignmentPage() {
   }
 
   const handleToggleSelectAll = (checked: boolean) => {
-    setSelectedTaskIds(checked ? tasks.map((task) => task.id) : [])
+    setSelectedTaskIds(checked ? pendingTasks.map((task) => task.id) : [])
   }
 
   const handleConfirmBulkDelete = async () => {
@@ -322,7 +322,7 @@ export default function ProductionAssignmentPage() {
       "TRẠNG THÁI",
     ]
 
-    const rows = tasks.map((item, index) => {
+    const rows = pendingTasks.map((item, index) => {
       const cycle = cycleInfoByEquipmentProduct.get(`${item.equipmentId}:${item.productId}`)
       return [
         index + 1,
@@ -732,7 +732,7 @@ export default function ProductionAssignmentPage() {
                 <TableRow>
                   <TableHead>
                     <Checkbox
-                      checked={tasks.length > 0 && selectedTaskIds.length === tasks.length}
+                      checked={pendingTasks.length > 0 && selectedTaskIds.length === pendingTasks.length}
                       onCheckedChange={(checked) => handleToggleSelectAll(Boolean(checked))}
                     />
                   </TableHead>
@@ -751,7 +751,7 @@ export default function ProductionAssignmentPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {tasks.map((item, index) => {
+                {pendingTasks.map((item, index) => {
                   const taskCycle = cycleInfoByEquipmentProduct.get(
                     `${item.equipmentId}:${item.productId}`
                   )
@@ -838,7 +838,7 @@ export default function ProductionAssignmentPage() {
           {/* Grid View */}
           {viewMode === "grid" && (
             <div className="grid grid-cols-4 gap-4 p-4">
-              {tasks.map((item) => {
+              {pendingTasks.map((item) => {
                 const taskCycle = cycleInfoByEquipmentProduct.get(
                   `${item.equipmentId}:${item.productId}`
                 )
@@ -955,7 +955,7 @@ export default function ProductionAssignmentPage() {
           {/* Horizontal View */}
           {viewMode === "horizontal" && (
             <div className="space-y-2 p-4">
-              {tasks.map((item, index) => {
+              {pendingTasks.map((item, index) => {
                 const taskCycle = cycleInfoByEquipmentProduct.get(
                   `${item.equipmentId}:${item.productId}`
                 )
