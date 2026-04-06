@@ -160,7 +160,7 @@ export function IoTMappingTab({
   }
 
   return (
-    <div className="space-y-3 overflow-y-auto max-h-[70vh]">
+    <div className="space-y-3">
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <Input

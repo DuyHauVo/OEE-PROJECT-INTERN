@@ -29,6 +29,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Upload, Download, Plus, Trash2, Pencil, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, FileSpreadsheet, CheckCircle2, AlertCircle, Eye } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useMasterDataView } from "@/components/oee/master-data-layout"
 
 export interface Column<T> {
   key: keyof T | string
@@ -84,6 +85,7 @@ export function DataTable<T extends { id: string }>({
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
   const [importStatus, setImportStatus] = useState<"idle" | "success" | "error">("idle")
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const { viewMode } = useMasterDataView()
 
   const filteredData = data.filter((item) => {
     const itemObj = item as Record<string, unknown>
@@ -252,42 +254,105 @@ export function DataTable<T extends { id: string }>({
     </TableRow>
   )
 
+  const renderCardRow = (item: T) => (
+    <div key={item.id} className="border rounded-lg p-4 bg-card shadow-sm flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Checkbox
+            checked={selectedItems.has(item.id)}
+            onCheckedChange={() => toggleSelect(item.id)}
+          />
+          <span className="font-semibold text-primary max-w-full break-all line-clamp-2">
+            {displayKey ? String(getValue(item, String(displayKey)) ?? "") : "Details"}
+          </span>
+        </div>
+        <div className="flex items-center gap-1 shrink-0 bg-muted/50 rounded-md p-0.5">
+          {onView && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onView(item)}
+              className="h-7 w-7 text-muted-foreground hover:text-primary"
+            >
+              <Eye className="h-3.5 w-3.5" />
+            </Button>
+          )}
+          {onEdit && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onEdit(item)}
+              className="h-7 w-7 text-muted-foreground hover:text-primary"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+          )}
+          {onDelete && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onDelete(item)}
+              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
+      </div>
+      
+      <div className="space-y-1.5 text-sm mt-1">
+        {columns.map(column => {
+           if (displayKey && column.key === displayKey) return null;
+           return (
+             <div key={String(column.key)} className="flex items-start justify-between gap-4 border-b border-border/40 last:border-0 pb-1.5 last:pb-0">
+               <span className="text-muted-foreground text-[13px] whitespace-nowrap shrink-0">{column.header}:</span>
+               <div className="text-right font-medium max-w-[70%] break-words text-[13px]">
+                 {column.render ? column.render(item) : String(getValue(item, String(column.key)) ?? "")}
+               </div>
+             </div>
+           )
+        })}
+      </div>
+    </div>
+  )
+
   return (
     <div className="space-y-4">
       {/* Toolbar */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col md:flex-row items-center justify-between gap-3">
         <Input
           type="search"
           placeholder={searchPlaceholder}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-64"
+          className="w-full md:w-64 max-w-full"
         />
-        <div className="flex items-center gap-2">
+        <div className="flex items-center w-full md:w-auto gap-1.5 sm:gap-2">
           {showImportExport && allowImport && (
-            <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)}>
-              <Upload className="h-4 w-4 mr-2" />
-              Nhập File
+            <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)} className="flex-1 px-1 sm:px-3 text-[11px] sm:text-xs truncate">
+              <Upload className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-2 shrink-0" />
+              <span className="truncate">Nhập File</span>
             </Button>
           )}
           {showImportExport && allowExport && (
-            <Button variant="outline" size="sm" onClick={() => setExportDialogOpen(true)}>
-              <Download className="h-4 w-4 mr-2" />
-              Xuất File
+            <Button variant="outline" size="sm" onClick={() => setExportDialogOpen(true)} className="flex-1 px-1 sm:px-3 text-[11px] sm:text-xs truncate">
+              <Download className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-2 shrink-0" />
+              <span className="truncate">Xuất File</span>
             </Button>
           )}
           {onAdd && (
-            <Button size="sm" className="bg-primary" onClick={onAdd}>
-              <Plus className="h-4 w-4 mr-2" />
-              Thêm Mới
+            <Button size="sm" className="bg-primary flex-1 px-1 sm:px-3 text-[11px] sm:text-xs truncate" onClick={onAdd}>
+              <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-2 shrink-0" />
+              <span className="truncate">Thêm Mới</span>
             </Button>
           )}
         </div>
       </div>
 
-      {/* Table */}
-      <div className="border rounded-lg overflow-hidden">
-        <Table>
+      {/* Content Area */}
+      {viewMode === "table" ? (
+        <div className="border rounded-lg overflow-x-auto w-full max-w-full">
+          <Table>
           <TableHeader>
             <TableRow className="bg-muted/50">
               <TableHead className="w-12">
@@ -330,14 +395,39 @@ export function DataTable<T extends { id: string }>({
             })()}
           </TableBody>
         </Table>
-      </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {(() => {
+            if (!groupBy) {
+               return paginatedData.map(item => renderCardRow(item))
+            }
+            
+            let currentGroup: string | null = null;
+            return paginatedData.map(item => {
+               const groupValue = typeof groupBy === 'function' ? groupBy(item) : String(getValue(item, String(groupBy)) || "Chưa xác định");
+               const rows = [];
+               if (groupValue !== currentGroup) {
+                  currentGroup = groupValue;
+                  rows.push(
+                     <div key={`group-${groupValue}`} className="col-span-full py-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground border-b border-border/50">
+                       {groupValue}
+                     </div>
+                  );
+               }
+               rows.push(renderCardRow(item));
+               return rows;
+            });
+          })()}
+        </div>
+      )}
 
       {/* Pagination */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <span>Hiển thị</span>
+      <div className="flex flex-row items-center justify-between gap-3 pt-2 w-full">
+        <div className="flex items-center gap-2 text-xs sm:text-sm text-muted-foreground shrink-0">
+          <span className="hidden sm:inline">Hiển thị</span>
           <Select value={String(pageSize)} onValueChange={(v) => setPageSize(Number(v))}>
-            <SelectTrigger className="w-16 h-8">
+            <SelectTrigger className="w-[70px] h-8 bg-background">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -346,10 +436,10 @@ export function DataTable<T extends { id: string }>({
               <SelectItem value="50">50</SelectItem>
             </SelectContent>
           </Select>
-          <span>của {filteredData.length} dòng</span>
+          <span className="hidden sm:inline">của {filteredData.length} dòng</span>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
           <Button
             variant="outline"
             size="icon"
