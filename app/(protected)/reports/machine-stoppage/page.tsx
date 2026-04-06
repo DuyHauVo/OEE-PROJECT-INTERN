@@ -59,8 +59,7 @@ const ALL_EQUIPMENT = 'all'
 
 function defaultDateRange() {
   const now = new Date()
-  const start = new Date(now.getFullYear(), now.getMonth(), 1)
-  return { fromDate: toDateString(start), toDate: toDateString(now) }
+  return { fromDate: toDateString(now), toDate: toDateString(now) }
 }
 
 function formatMinutesToTime(minutes: number) {
@@ -247,9 +246,14 @@ export default function MachineStoppagePage() {
                 <Input
                   type="date"
                   value={filters.fromDate}
-                  onChange={(e) =>
-                    setFilters({ ...filters, fromDate: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const newFromDate = e.target.value
+                    setFilters((prev) => ({
+                      ...prev,
+                      fromDate: newFromDate,
+                      ...(prev.equipmentId === ALL_EQUIPMENT ? { toDate: newFromDate } : {}),
+                    }))
+                  }}
                   className="h-10 w-40"
                 />
               </div>
@@ -263,6 +267,7 @@ export default function MachineStoppagePage() {
                   onChange={(e) =>
                     setFilters({ ...filters, toDate: e.target.value })
                   }
+                  disabled={filters.equipmentId === ALL_EQUIPMENT}
                   className="h-10 w-40"
                 />
               </div>
@@ -272,9 +277,13 @@ export default function MachineStoppagePage() {
                 </label>
                 <Select
                   value={filters.equipmentId}
-                  onValueChange={(v) =>
-                    setFilters({ ...filters, equipmentId: v })
-                  }
+                  onValueChange={(v) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      equipmentId: v,
+                      ...(v === ALL_EQUIPMENT ? { toDate: prev.fromDate } : {}),
+                    }))
+                  }}
                   disabled={assetsLoading}
                 >
                   <SelectTrigger className="h-10 w-48">
