@@ -11,6 +11,7 @@ export function useDashboardMachines(groupNodeId?: string | null) {
     queryKey: DASHBOARD_MACHINES_KEY(groupNodeId),
     queryFn: () => dashboardApi.getMachines(groupNodeId),
     refetchInterval: 5000,
+    refetchIntervalInBackground: true,
     staleTime: 4000,
   })
 }

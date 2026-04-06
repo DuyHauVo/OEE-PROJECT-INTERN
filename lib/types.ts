@@ -211,34 +211,6 @@ export interface MachineOEE {
   alert?: string
 }
 
-// NG Statistics Types
-export interface NGStatistics {
-  totalNG: number
-  ngRate: number
-  ngTrend: number
-  rateTrend: number
-  topMachine: {
-    name: string
-    count: number
-    rate: number
-  }
-  topReason: {
-    name: string
-    count: number
-    percentage: number
-  }
-  dailyData: { date: string; count: number }[]
-  reasonBreakdown: { name: string; count: number; percentage: number; color: string }[]
-  // NG by Equipment Data
-  equipmentData: { name: string; count: number }[]
-  // NG Reason by Equipment (Stacked Chart)
-  equipmentReasonData: { [key: string]: any }[]
-  // Pareto Data
-  paretoData: { reason: string; count: number; percentage: number }[]
-  // Detail Table Data
-  detailTable: { rank: number; reason: string; equipment: string; quantity: number; percentage: number; cumulative: number }[]
-}
-
 // Production Progress Update Types
 export interface ProductionProgressUpdate {
   id: string

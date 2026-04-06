@@ -11,7 +11,6 @@ import type {
   ProductionTask,
   ProductionReport,
   MachineOEE,
-  NGStatistics,
   WeeklyPlanMachine,
   ProductionProgressUpdate,
 } from '@/lib/types'
@@ -361,103 +360,6 @@ export const machineOEEData: MachineOEE[] = [
   { id: 'T-CNC02', name: 'T-CNC02', area: 'Khu T (Tiện)', status: 'idle', runTime: '01:52:15', targetQty: 351, actualQty: 29, ngQty: 4, availability: 63.9, availabilityTrend: 2.8, performance: 48.5, performanceTrend: -1.7, quality: 77.3, qualityTrend: 0.9, oee: 24.0, oeeTrend: -4.2, shiftTime: '08:00-17:20', alert: 'Sự cố trục chính' },
   { id: 'T-CNC03', name: 'T-CNC03', area: 'Khu T (Tiện)', status: 'idle', runTime: '02:13:02', targetQty: 508, actualQty: 32, ngQty: 1, availability: 65.4, availabilityTrend: 2.7, performance: 50.4, performanceTrend: -3.1, quality: 91.6, qualityTrend: 2.0, oee: 30.2, oeeTrend: -5.5, shiftTime: '08:00-17:20', alert: 'Mất điện cục bộ' },
 ]
-
-export const ngStatistics: NGStatistics = {
-  totalNG: 247,
-  ngRate: 1.38,
-  ngTrend: 18,
-  rateTrend: 0.12,
-  topMachine: {
-    name: 'VF4-Phay 01',
-    count: 89,
-    rate: 1.78,
-  },
-  topReason: {
-    name: 'Sai kích thước',
-    count: 82,
-    percentage: 33.2,
-  },
-  dailyData: [
-    { date: '1/2', count: 8 },
-    { date: '5/2', count: 12 },
-    { date: '9/2', count: 14 },
-    { date: '13/2', count: 10 },
-    { date: '17/2', count: 15 },
-    { date: '21/2', count: 18 },
-    { date: '25/26/2', count: 14 },
-  ],
-  reasonBreakdown: [
-    { name: 'Sai kích thước', count: 82, percentage: 33.2, color: '#ef4444' },
-    { name: 'Bề mặt xấu', count: 61, percentage: 24.7, color: '#f97316' },
-    { name: 'Vỡ', count: 44, percentage: 17.8, color: '#eab308' },
-    { name: 'Biến dạng', count: 28, percentage: 11.3, color: '#a855f7' },
-    { name: 'Nứt', count: 19, percentage: 7.7, color: '#3b82f6' },
-    { name: 'Khác', count: 13, percentage: 5.3, color: '#22c55e' },
-  ],
-  // NG by Equipment Data
-  equipmentData: [
-    { name: 'VF4-Phay 01', count: 89 },
-    { name: 'VF4-Phay 02', count: 54 },
-    { name: 'VF4-Phay 03', count: 42 },
-    { name: 'Tiện CNC 01', count: 31 },
-    { name: 'Tiện CNC 02', count: 21 },
-    { name: 'Mài 01', count: 10 },
-  ],
-  // NG Reason by Equipment (Stacked Chart)
-  equipmentReasonData: [
-    { equipment: 'VF4-Phay 01', 'Sai kích thước': 35, 'Bề mặt xấu': 28, 'Vỡ': 15, 'Biến dạng': 8, 'Nút': 2, 'Khác': 1 },
-    { equipment: 'VF4-Phay 02', 'Sai kích thước': 22, 'Bề mặt xấu': 15, 'Vỡ': 12, 'Biến dạng': 4, 'Nút': 1, 'Khác': 0 },
-    { equipment: 'VF4-Phay 03', 'Sai kích thước': 18, 'Bề mặt xấu': 12, 'Vỡ': 8, 'Biến dạng': 3, 'Nút': 1, 'Khác': 0 },
-    { equipment: 'Tiện CNC 01', 'Sai kích thước': 15, 'Bề mặt xấu': 8, 'Vỡ': 5, 'Biến dạng': 2, 'Nút': 1, 'Khác': 0 },
-    { equipment: 'Tiện CNC 02', 'Sai kích thước': 8, 'Bề mặt xấu': 6, 'Vỡ': 4, 'Biến dạng': 2, 'Nút': 1, 'Khác': 0 },
-    { equipment: 'Mài 01', 'Sai kích thước': 4, 'Bề mặt xấu': 2, 'Vỡ': 2, 'Biến dạng': 1, 'Nút': 1, 'Khác': 0 },
-  ],
-  // Pareto Data - NG by Reason (sorted descending with cumulative %)
-  paretoData: [
-    { reason: 'Sai kích thước', count: 82, percentage: 33.2 },
-    { reason: 'Bề mặt xấu', count: 61, percentage: 57.9 },
-    { reason: 'Vỡ', count: 44, percentage: 75.7 },
-    { reason: 'Biến dạng', count: 28, percentage: 87.0 },
-    { reason: 'Nút', count: 19, percentage: 94.7 },
-    { reason: 'Khác', count: 13, percentage: 100.0 },
-  ],
-  // Detail Table - Combined reason + equipment statistics
-  detailTable: [
-    { rank: 1, reason: 'Sai kích thước', equipment: 'VF4-Phay 01', quantity: 35, percentage: 14.2, cumulative: 14.2 },
-    { rank: 2, reason: 'Sai kích thước', equipment: 'VF4-Phay 02', quantity: 22, percentage: 8.9, cumulative: 23.1 },
-    { rank: 3, reason: 'Bề mặt xấu', equipment: 'VF4-Phay 01', quantity: 28, percentage: 11.3, cumulative: 34.4 },
-    { rank: 4, reason: 'Sai kích thước', equipment: 'VF4-Phay 03', quantity: 18, percentage: 7.3, cumulative: 41.7 },
-    { rank: 5, reason: 'Vỡ', equipment: 'VF4-Phay 01', quantity: 15, percentage: 6.1, cumulative: 47.8 },
-    { rank: 6, reason: 'Sai kích thước', equipment: 'Tiện CNC 01', quantity: 15, percentage: 6.1, cumulative: 53.9 },
-    { rank: 7, reason: 'Bề mặt xấu', equipment: 'VF4-Phay 02', quantity: 15, percentage: 6.1, cumulative: 60.0 },
-    { rank: 8, reason: 'Bề mặt xấu', equipment: 'VF4-Phay 03', quantity: 12, percentage: 4.9, cumulative: 64.9 },
-    { rank: 9, reason: 'Biến dạng', equipment: 'VF4-Phay 01', quantity: 8, percentage: 3.2, cumulative: 68.1 },
-    { rank: 10, reason: 'Bề mặt xấu', equipment: 'Tiện CNC 01', quantity: 8, percentage: 3.2, cumulative: 71.3 },
-    { rank: 11, reason: 'Bề mặt xấu', equipment: 'Tiện CNC 02', quantity: 6, percentage: 2.4, cumulative: 73.7 },
-    { rank: 12, reason: 'Vỡ', equipment: 'VF4-Phay 03', quantity: 8, percentage: 3.2, cumulative: 76.9 },
-    { rank: 13, reason: 'Sai kích thước', equipment: 'Tiện CNC 02', quantity: 8, percentage: 3.2, cumulative: 80.1 },
-    { rank: 14, reason: 'Sai kích thước', equipment: 'Mài 01', quantity: 4, percentage: 1.6, cumulative: 81.7 },
-    { rank: 15, reason: 'Biến dạng', equipment: 'VF4-Phay 02', quantity: 4, percentage: 1.6, cumulative: 83.3 },
-    { rank: 16, reason: 'Vỡ', equipment: 'VF4-Phay 02', quantity: 12, percentage: 4.9, cumulative: 88.2 },
-    { rank: 17, reason: 'Vỡ', equipment: 'Tiện CNC 01', quantity: 5, percentage: 2.0, cumulative: 90.2 },
-    { rank: 18, reason: 'Khác', equipment: 'VF4-Phay 01', quantity: 1, percentage: 0.4, cumulative: 90.6 },
-    { rank: 19, reason: 'Nút', equipment: 'VF4-Phay 01', quantity: 2, percentage: 0.8, cumulative: 91.4 },
-    { rank: 20, reason: 'Nút', equipment: 'VF4-Phay 02', quantity: 1, percentage: 0.4, cumulative: 91.8 },
-    { rank: 21, reason: 'Nút', equipment: 'VF4-Phay 03', quantity: 1, percentage: 0.4, cumulative: 92.2 },
-    { rank: 22, reason: 'Nút', equipment: 'Tiện CNC 01', quantity: 1, percentage: 0.4, cumulative: 92.6 },
-    { rank: 23, reason: 'Nút', equipment: 'Tiện CNC 02', quantity: 1, percentage: 0.4, cumulative: 93.0 },
-    { rank: 24, reason: 'Vỡ', equipment: 'Tiện CNC 02', quantity: 4, percentage: 1.6, cumulative: 94.6 },
-    { rank: 25, reason: 'Biến dạng', equipment: 'VF4-Phay 03', quantity: 3, percentage: 1.2, cumulative: 95.8 },
-    { rank: 26, reason: 'Biến dạng', equipment: 'Tiện CNC 01', quantity: 2, percentage: 0.8, cumulative: 96.6 },
-    { rank: 27, reason: 'Bề mặt xấu', equipment: 'Mài 01', quantity: 2, percentage: 0.8, cumulative: 97.4 },
-    { rank: 28, reason: 'Khác', equipment: 'VF4-Phay 02', quantity: 1, percentage: 0.4, cumulative: 97.8 },
-    { rank: 29, reason: 'Vỡ', equipment: 'Mài 01', quantity: 2, percentage: 0.8, cumulative: 98.6 },
-    { rank: 30, reason: 'Khác', equipment: 'Tiện CNC 01', quantity: 1, percentage: 0.4, cumulative: 99.0 },
-    { rank: 31, reason: 'Biến dạng', equipment: 'Mài 01', quantity: 1, percentage: 0.4, cumulative: 99.4 },
-    { rank: 32, reason: 'Khác', equipment: 'Mài 01', quantity: 1, percentage: 0.4, cumulative: 99.8 },
-    { rank: 33, reason: 'Khác', equipment: 'Tiện CNC 02', quantity: 1, percentage: 0.4, cumulative: 100.0 },
-  ],
-}
 
 export const productionProgressUpdates: ProductionProgressUpdate[] = [
   {

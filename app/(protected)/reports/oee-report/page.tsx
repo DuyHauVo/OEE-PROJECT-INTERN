@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useMemo, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -23,6 +24,13 @@ import {
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
+import {
+  toDateString,
+  toEndOfLocalDayUtcIso,
+  toStartOfLocalDayUtcIso,
+} from "@/lib/date-utils"
+import { useOeeReport } from "@/features/reports/hooks/useOeeReport"
+import { useAssets } from "@/features/asset/hooks/useAssets"
 import { Download, Printer, RefreshCw, TrendingUp } from "lucide-react"
 import {
   BarChart,
@@ -35,280 +43,551 @@ import {
   Tooltip as RechartTooltip,
   Legend,
   ResponsiveContainer,
-  ComposedChart,
 } from "recharts"
+const ALL_EQUIPMENT = "all"
 
-interface OEEData {
-  date: string
-  device: string
-  shift?: string
-  availability: number
-  performance: number
-  quality: number
-  oee: number
-  totalHours: number
-  downtime: number
-  assessment: "Trung bình" | "Cần cải thiện" | "Xuất sắc"
+function oeeAssessmentLabel(oee: number): string {
+  if (oee >= 85) return "Xuất sắc"
+  if (oee >= 70) return "Trung bình"
+  return "Cần cải thiện"
+}
+
+function availabilityTier(a: number) {
+  if (a >= 88) return { text: "Tốt", className: "text-green-600" }
+  if (a >= 75) return { text: "Bình thường", className: "text-yellow-600" }
+  return { text: "Cần cải thiện", className: "text-red-600" }
+}
+
+function performanceTier(p: number) {
+  if (p >= 88) return { text: "Tốt", className: "text-green-600" }
+  if (p >= 75) return { text: "Bình thường", className: "text-yellow-600" }
+  return { text: "Cần cải thiện", className: "text-red-600" }
+}
+
+function qualityTier(q: number) {
+  if (q >= 97) return { text: "Xuất sắc", className: "text-green-600" }
+  if (q >= 94) return { text: "Tốt", className: "text-green-600" }
+  return { text: "Cần cải thiện", className: "text-amber-600" }
+}
+
+function trendLine(delta: number): { arrow: string; className: string; body: string } {
+  const abs = Math.abs(delta).toFixed(1)
+  if (delta > 0)
+    return {
+      arrow: "▲",
+      className: "text-green-600",
+      body: `+${abs}% so với kỳ liền trước`,
+    }
+  if (delta < 0)
+    return {
+      arrow: "▼",
+      className: "text-red-600",
+      body: `${abs}% so với kỳ liền trước`,
+    }
+  return {
+    arrow: "—",
+    className: "text-slate-500",
+    body: "Không đổi so với kỳ liền trước",
+  }
+}
+
+function defaultDateRange() {
+  const now = new Date()
+  const start = new Date(now.getFullYear(), now.getMonth(), 1)
+  return { fromDate: toDateString(start), toDate: toDateString(now) }
 }
 
 export default function OEEReportPage() {
-  const [fromDate, setFromDate] = useState("03/17/2026")
-  const [toDate, setToDate] = useState("03/17/2026")
-  const [selectedDevice, setSelectedDevice] = useState("all")
+  const queryClient = useQueryClient()
+  const initial = useMemo(() => defaultDateRange(), [])
+  const [filters, setFilters] = useState({
+    fromDate: initial.fromDate,
+    toDate: initial.toDate,
+    equipmentId: ALL_EQUIPMENT,
+  })
+  const [appliedFilters, setAppliedFilters] = useState(filters)
 
-  // Mock OEE data
-  const mockOEEData: OEEData[] = [
-    { date: "03/17/2026", device: "VF4-Phay 01", availability: 88.5, performance: 87.2, quality: 97.8, oee: 75.5, totalHours: 480, downtime: 24.8, assessment: "Trung bình" },
-    { date: "03/17/2026", device: "VF4-Phay 02", availability: 89.1, performance: 85.4, quality: 97.2, oee: 74.0, totalHours: 480, downtime: 17.2, assessment: "Cần cải thiện" },
-    { date: "03/17/2026", device: "VF4-Phay 03", availability: 90.2, performance: 86, quality: 97.5, oee: 75.6, totalHours: 480, downtime: 13.8, assessment: "Trung bình" },
-    { date: "03/17/2026", device: "Tiên CNC 01", availability: 85.3, performance: 84.1, quality: 96.5, oee: 69.2, totalHours: 480, downtime: 22.8, assessment: "Cần cải thiện" },
-    { date: "03/17/2026", device: "Tiên CNC 02", availability: 79.4, performance: 79.8, quality: 96.8, oee: 61.3, totalHours: 480, downtime: 10.8, assessment: "Cần cải thiện" },
-    { date: "03/17/2026", device: "Mài 01", availability: 92.1, performance: 88.3, quality: 97.9, oee: 79.6, totalHours: 480, downtime: 6.7, assessment: "Trung bình" },
-  ]
+  const { data: assets = [], isLoading: assetsLoading } = useAssets()
+  const assetsSorted = useMemo(
+    () => [...assets].sort((a, b) => a.name.localeCompare(b.name, "vi")),
+    [assets],
+  )
 
-  // Trend data
-  const trendData = [
-    { date: "1/2", oee: 70, availability: 82, performance: 85, quality: 95 },
-    { date: "2/2", oee: 72, availability: 84, performance: 86, quality: 96 },
-    { date: "3/2", oee: 71, availability: 83, performance: 85, quality: 95 },
-    { date: "5/2", oee: 73, availability: 85, performance: 87, quality: 96 },
-    { date: "7/2", oee: 72, availability: 84, performance: 86, quality: 95 },
-    { date: "9/2", oee: 71, availability: 83, performance: 85, quality: 94 },
-    { date: "11/2", oee: 74, availability: 86, performance: 88, quality: 97 },
-    { date: "13/2", oee: 73, availability: 85, performance: 87, quality: 96 },
-    { date: "15/2", oee: 72, availability: 84, performance: 86, quality: 95 },
-    { date: "17/2", oee: 75, availability: 87, performance: 89, quality: 97 },
-    { date: "19/2", oee: 73, availability: 85, performance: 87, quality: 96 },
-    { date: "21/2", oee: 74, availability: 86, performance: 88, quality: 97 },
-    { date: "23/2", oee: 72, availability: 84, performance: 86, quality: 95 },
-    { date: "25/2", oee: 71, availability: 83, performance: 85, quality: 94 },
-    { date: "26/2", oee: 70, availability: 82, performance: 84, quality: 93 },
-  ]
-
-  // Calculate metrics
-  const filteredData = useMemo(() => {
-    return selectedDevice === "all" ? mockOEEData : mockOEEData.filter(d => d.device === selectedDevice)
-  }, [selectedDevice])
-
-  const metrics = useMemo(() => {
-    const avg = (arr: number[]) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0
+  const apiParams = useMemo(() => {
+    if (!appliedFilters.fromDate || !appliedFilters.toDate) return null
+    const start = new Date(`${appliedFilters.fromDate}T12:00:00`)
+    const end = new Date(`${appliedFilters.toDate}T12:00:00`)
     return {
-      oeeAverage: avg(filteredData.map(d => d.oee)).toFixed(1),
-      availability: avg(filteredData.map(d => d.availability)).toFixed(1),
-      performance: avg(filteredData.map(d => d.performance)).toFixed(1),
-      quality: avg(filteredData.map(d => d.quality)).toFixed(1),
-      topDevice: filteredData.reduce((max, d) => d.oee > max.oee ? d : max, filteredData[0] || {}),
+      startDate: toStartOfLocalDayUtcIso(start),
+      endDate: toEndOfLocalDayUtcIso(end),
+      assetId:
+        appliedFilters.equipmentId === ALL_EQUIPMENT
+          ? undefined
+          : appliedFilters.equipmentId,
     }
-  }, [filteredData])
+  }, [appliedFilters])
 
-  const devices = ["VF4-Phay 01", "VF4-Phay 02", "VF4-Phay 03", "Tiên CNC 01", "Tiên CNC 02", "Mài 01"]
+  const reportQuery = useOeeReport(apiParams)
+  const report = reportQuery.data
+
+  const periodLabel = useMemo(() => {
+    return `${appliedFilters.fromDate} → ${appliedFilters.toDate}`
+  }, [appliedFilters.fromDate, appliedFilters.toDate])
+
+  const trendChartTitle = useMemo(() => {
+    if (report?.dailyTrend?.length) {
+      const last = report.dailyTrend[report.dailyTrend.length - 1]
+      return `Xu Hướng OEE Theo Ngày — đến ${last.date}`
+    }
+    return "Xu Hướng OEE Theo Ngày"
+  }, [report?.dailyTrend])
+
+  const handleApply = () => setAppliedFilters({ ...filters })
+  const handleReset = () => {
+    const next = { ...defaultDateRange(), equipmentId: ALL_EQUIPMENT }
+    setFilters(next)
+    setAppliedFilters(next)
+  }
+  const handleRefresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["reports", "oee-report"] })
+  }
+
+  if (reportQuery.isError) {
+    return (
+      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-2 text-destructive">
+        <p>Không tải được báo cáo OEE.</p>
+        <Button variant="outline" size="sm" onClick={handleRefresh}>
+          Thử lại
+        </Button>
+      </div>
+    )
+  }
+
+  if (reportQuery.isLoading || !report) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center text-muted-foreground">
+        Đang tải dữ liệu...
+      </div>
+    )
+  }
+
+  const { summary, deviceRows, dailyTrend } = report
+  const aTier = availabilityTier(summary.availabilityAverage)
+  const pTier = performanceTier(summary.performanceAverage)
+  const qTier = qualityTier(summary.qualityAverage)
+  const oeeTrend = trendLine(summary.oeeTrendVsPrevious)
+  const aTrend = trendLine(summary.availabilityTrendVsPrevious)
+  const pTrend = trendLine(summary.performanceTrendVsPrevious)
+  const qTrend = trendLine(summary.qualityTrendVsPrevious)
 
   return (
     <>
       <div className="space-y-6">
-        {/* Header */}
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900 flex items-center gap-2">
-              <TrendingUp className="w-8 h-8 text-orange-500" />
+            <h1 className="flex items-center gap-2 text-3xl font-bold text-slate-900">
+              <TrendingUp className="h-8 w-8 text-orange-500" />
               Báo Cáo Chỉ Số OEE
             </h1>
-            <p className="text-sm text-slate-500 mt-1">Phân tích Availability (A), Performance (P), Quality (Q) và OEE tổng hợp theo thiết bị</p>
+            <p className="mt-1 text-sm text-slate-500">
+              Phân tích Availability (A), Performance (P), Quality (Q) và OEE tổng
+              hợp theo thiết bị
+            </p>
           </div>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" className="gap-2">
-              <Download className="w-4 h-4" />
+              <Download className="h-4 w-4" />
               Excel
             </Button>
             <Button variant="outline" size="sm" className="gap-2">
-              <Download className="w-4 h-4" />
+              <Download className="h-4 w-4" />
               PDF
             </Button>
-            <Button size="sm" className="bg-orange-500 hover:bg-orange-600 gap-2">
-              <Printer className="w-4 h-4" />
+            <Button size="sm" className="gap-2 bg-orange-500 hover:bg-orange-600">
+              <Printer className="h-4 w-4" />
               In báo cáo
             </Button>
           </div>
         </div>
 
-        {/* Filters */}
-        <Card className="p-4 border-slate-200">
-          <div className="flex items-end gap-4 flex-wrap">
-            <div className="flex-1 min-w-[200px]">
-              <Label className="text-xs font-semibold text-slate-600 mb-2 block">THIẾT BỊ</Label>
-              <Select value={selectedDevice} onValueChange={setSelectedDevice}>
+        <Card className="border-slate-200 p-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="min-w-[200px] flex-1">
+              <Label className="mb-2 block text-xs font-semibold text-slate-600">
+                THIẾT BỊ
+              </Label>
+              <Select
+                value={filters.equipmentId}
+                onValueChange={(v) =>
+                  setFilters({ ...filters, equipmentId: v })
+                }
+                disabled={assetsLoading}
+              >
                 <SelectTrigger className="h-9 text-sm">
-                  <SelectValue />
+                  <SelectValue
+                    placeholder={
+                      assetsLoading ? "Đang tải thiết bị..." : "Chọn thiết bị"
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Tất cả thiết bị</SelectItem>
-                  {devices.map(device => (
-                    <SelectItem key={device} value={device}>{device}</SelectItem>
+                  <SelectItem value={ALL_EQUIPMENT}>Tất cả thiết bị</SelectItem>
+                  {assetsSorted.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.code ? `${a.name} (${a.code})` : a.name}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div>
-              <Label className="text-xs font-semibold text-slate-600 mb-2 block">TỪ NGÀY</Label>
-              <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-9 text-sm w-[140px]" />
+              <Label className="mb-2 block text-xs font-semibold text-slate-600">
+                TỪ NGÀY
+              </Label>
+              <Input
+                type="date"
+                value={filters.fromDate}
+                onChange={(e) =>
+                  setFilters({ ...filters, fromDate: e.target.value })
+                }
+                className="h-9 w-[140px] text-sm"
+              />
             </div>
             <div>
-              <Label className="text-xs font-semibold text-slate-600 mb-2 block">ĐẾN NGÀY</Label>
-              <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-9 text-sm w-[140px]" />
+              <Label className="mb-2 block text-xs font-semibold text-slate-600">
+                ĐẾN NGÀY
+              </Label>
+              <Input
+                type="date"
+                value={filters.toDate}
+                onChange={(e) =>
+                  setFilters({ ...filters, toDate: e.target.value })
+                }
+                className="h-9 w-[140px] text-sm"
+              />
             </div>
-            <Button className="bg-orange-500 hover:bg-orange-600 h-9 px-6">Lọc</Button>
-            <Button variant="outline" size="sm" className="h-9 px-4" onClick={() => { setFromDate("03/17/2026"); setToDate("03/17/2026"); setSelectedDevice("all") }}>
-              <RefreshCw className="w-4 h-4" />
+            <Button
+              className="h-9 bg-orange-500 px-6 hover:bg-orange-600"
+              onClick={handleApply}
+            >
+              Lọc
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 px-4"
+              type="button"
+              onClick={handleReset}
+            >
+              Đặt lại
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 px-4"
+              type="button"
+              onClick={handleRefresh}
+              title="Tải lại"
+            >
+              <RefreshCw className="h-4 w-4" />
             </Button>
           </div>
         </Card>
 
-        {/* KPI Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-          <Card className="p-4 border-t-4 border-t-orange-500">
-            <div className="text-xs font-semibold text-slate-600 mb-1">OEE TRUNG BÌNH</div>
-            <div className="text-3xl font-bold text-orange-500">{metrics.oeeAverage}%</div>
-            <div className="text-xs text-slate-500 mt-2">{fromDate}</div>
-            <div className="text-xs text-red-500 mt-1">▼ -1.8% so với kỳ trước</div>
-            <div className="text-xs text-red-600 mt-1 font-medium">Cần cải thiện</div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-5">
+          <Card className="border-t-4 border-t-orange-500 p-4">
+            <div className="mb-1 text-xs font-semibold text-slate-600">
+              OEE TRUNG BÌNH
+            </div>
+            <div className="text-3xl font-bold text-orange-500">
+              {summary.oeeAverage.toFixed(1)}%
+            </div>
+            <div className="mt-2 text-xs text-slate-500">{periodLabel}</div>
+            <div className={cn("mt-1 text-xs font-medium", oeeTrend.className)}>
+              <span>{oeeTrend.arrow}</span> {oeeTrend.body}
+            </div>
+            <div className="mt-1 text-xs font-medium text-slate-600">
+              {oeeAssessmentLabel(summary.oeeAverage)}
+            </div>
           </Card>
 
-          <Card className="p-4 border-t-4 border-t-blue-500">
-            <div className="text-xs font-semibold text-slate-600 mb-1">MỤC ĐỘ SẴN SÀNG (A)</div>
-            <div className="text-3xl font-bold text-blue-500">{metrics.availability}%</div>
-            <div className="text-xs text-slate-500 mt-2">Availability Rate</div>
-            <div className="text-xs text-green-600 mt-1">▲ +0.6% so với kỳ trước</div>
-            <div className="text-xs text-green-600 mt-1 font-medium">Tốt</div>
+          <Card className="border-t-4 border-t-blue-500 p-4">
+            <div className="mb-1 text-xs font-semibold text-slate-600">
+              MỨC ĐỘ SẴN SÀNG (A)
+            </div>
+            <div className="text-3xl font-bold text-blue-500">
+              {summary.availabilityAverage.toFixed(1)}%
+            </div>
+            <div className="mt-2 text-xs text-slate-500">Availability Rate</div>
+            <div className={cn("mt-1 text-xs", aTrend.className)}>
+              <span>{aTrend.arrow}</span> {aTrend.body}
+            </div>
+            <div className={cn("mt-1 text-xs font-medium", aTier.className)}>
+              {aTier.text}
+            </div>
           </Card>
 
-          <Card className="p-4 border-t-4 border-t-green-500">
-            <div className="text-xs font-semibold text-slate-600 mb-1">HIỆU SUẤT (P)</div>
-            <div className="text-3xl font-bold text-green-500">{metrics.performance}%</div>
-            <div className="text-xs text-slate-500 mt-2">Performance Rate</div>
-            <div className="text-xs text-yellow-600 mt-1">— On đính</div>
-            <div className="text-xs text-yellow-600 mt-1 font-medium">Bình thường</div>
+          <Card className="border-t-4 border-t-green-500 p-4">
+            <div className="mb-1 text-xs font-semibold text-slate-600">
+              HIỆU SUẤT (P)
+            </div>
+            <div className="text-3xl font-bold text-green-500">
+              {summary.performanceAverage.toFixed(1)}%
+            </div>
+            <div className="mt-2 text-xs text-slate-500">Performance Rate</div>
+            <div className={cn("mt-1 text-xs", pTrend.className)}>
+              <span>{pTrend.arrow}</span> {pTrend.body}
+            </div>
+            <div className={cn("mt-1 text-xs font-medium", pTier.className)}>
+              {pTier.text}
+            </div>
           </Card>
 
-          <Card className="p-4 border-t-4 border-t-purple-500">
-            <div className="text-xs font-semibold text-slate-600 mb-1">CHẤT LƯỢNG (Q)</div>
-            <div className="text-3xl font-bold text-purple-500">{metrics.quality}%</div>
-            <div className="text-xs text-slate-500 mt-2">Quality Rate</div>
-            <div className="text-xs text-green-600 mt-1">▲ +0.3% so với kỳ trước</div>
-            <div className="text-xs text-green-600 mt-1 font-medium">Xuất sắc</div>
+          <Card className="border-t-4 border-t-purple-500 p-4">
+            <div className="mb-1 text-xs font-semibold text-slate-600">
+              CHẤT LƯỢNG (Q)
+            </div>
+            <div className="text-3xl font-bold text-purple-500">
+              {summary.qualityAverage.toFixed(1)}%
+            </div>
+            <div className="mt-2 text-xs text-slate-500">Quality Rate</div>
+            <div className={cn("mt-1 text-xs", qTrend.className)}>
+              <span>{qTrend.arrow}</span> {qTrend.body}
+            </div>
+            <div className={cn("mt-1 text-xs font-medium", qTier.className)}>
+              {qTier.text}
+            </div>
           </Card>
 
-          <Card className="p-4 border-t-4 border-t-red-500">
-            <div className="text-xs font-semibold text-slate-600 mb-1">MÁY OEE THẤP NHẤT</div>
-            <div className="text-lg font-bold text-red-500">{metrics.topDevice?.device || 'N/A'}</div>
-            <div className="text-xs text-slate-500 mt-2">OEE: {metrics.topDevice?.oee?.toFixed(1) || '0'}%</div>
-            <div className="text-xs text-slate-600 mt-1">A: {metrics.topDevice?.availability?.toFixed(1) || '0'}% • P: {metrics.topDevice?.performance?.toFixed(1) || '0'}%</div>
-            <div className="text-xs text-red-600 mt-1 font-medium">Ưu tiên xử lý</div>
+          <Card className="border-t-4 border-t-red-500 p-4">
+            <div className="mb-1 text-xs font-semibold text-slate-600">
+              MÁY OEE THẤP NHẤT
+            </div>
+            <div className="text-lg font-bold text-red-500">
+              {summary.worstDevice?.device ?? "—"}
+            </div>
+            <div className="mt-2 text-xs text-slate-500">
+              OEE: {summary.worstDevice?.oee.toFixed(1) ?? "0"}%
+            </div>
+            <div className="mt-1 text-xs text-slate-600">
+              A: {summary.worstDevice?.availability.toFixed(1) ?? "0"}% • P:{" "}
+              {summary.worstDevice?.performance.toFixed(1) ?? "0"}%
+            </div>
+            <div className="mt-1 text-xs font-medium text-red-600">
+              Ưu tiên xử lý
+            </div>
           </Card>
         </div>
 
-        {/* Charts Grid */}
         <div className="grid grid-cols-1 gap-6">
-          {/* Device OEE Chart - Changed to vertical bars */}
           <Card className="p-4">
-            <h3 className="font-semibold text-slate-900 mb-4">Chỉ Số OEE Theo Thiết Bị</h3>
-            <ResponsiveContainer width="100%" height={350}>
-              <BarChart data={mockOEEData}>
+            <h3 className="mb-4 font-semibold text-slate-900">
+              Chỉ Số OEE Theo Thiết Bị
+            </h3>
+            {deviceRows.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Không có lô hoàn thành trong kỳ đã chọn.
+              </p>
+            ) : (
+              <ResponsiveContainer width="100%" height={350}>
+                <BarChart data={deviceRows}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                  <XAxis
+                    dataKey="device"
+                    angle={-45}
+                    textAnchor="end"
+                    height={80}
+                    fontSize={12}
+                  />
+                  <YAxis domain={[0, 100]} />
+                  <RechartTooltip formatter={(value) => `${value}%`} />
+                  <Legend />
+                  <Bar dataKey="oee" fill="#f97316" name="OEE" />
+                  <Bar dataKey="availability" fill="#3b82f6" name="A" />
+                  <Bar dataKey="performance" fill="#10b981" name="P" />
+                  <Bar dataKey="quality" fill="#a855f7" name="Q" />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </Card>
+        </div>
+
+        <Card className="p-4">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="font-semibold text-slate-900">{trendChartTitle}</h3>
+            <span className="text-xs text-slate-500">{periodLabel}</span>
+          </div>
+          {dailyTrend.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Chưa có điểm dữ liệu theo ngày trong kỳ.
+            </p>
+          ) : (
+            <ResponsiveContainer width="100%" height={320}>
+              <LineChart data={dailyTrend}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis dataKey="device" angle={-45} textAnchor="end" height={80} fontSize={12} />
+                <XAxis dataKey="date" />
                 <YAxis domain={[0, 100]} />
                 <RechartTooltip formatter={(value) => `${value}%`} />
                 <Legend />
-                <Bar dataKey="oee" fill="#f97316" name="OEE" />
-                <Bar dataKey="availability" fill="#3b82f6" name="A" />
-                <Bar dataKey="performance" fill="#10b981" name="P" />
-                <Bar dataKey="quality" fill="#a855f7" name="Q" />
-              </BarChart>
+                <Line
+                  type="monotone"
+                  dataKey="oee"
+                  stroke="#f97316"
+                  strokeWidth={2}
+                  dot={{ r: 4 }}
+                  name="OEE"
+                />
+                <Line
+                  type="monotone"
+                  dataKey="availability"
+                  stroke="#3b82f6"
+                  strokeWidth={2}
+                  dot={{ r: 4 }}
+                  strokeDasharray="5 5"
+                  name="A"
+                />
+                <Line
+                  type="monotone"
+                  dataKey="performance"
+                  stroke="#10b981"
+                  strokeWidth={2}
+                  dot={{ r: 4 }}
+                  strokeDasharray="5 5"
+                  name="P"
+                />
+                <Line
+                  type="monotone"
+                  dataKey="quality"
+                  stroke="#a855f7"
+                  strokeWidth={2}
+                  dot={{ r: 4 }}
+                  strokeDasharray="5 5"
+                  name="Q"
+                />
+              </LineChart>
             </ResponsiveContainer>
-          </Card>
-        </div>
-
-        {/* Trend Chart */}
-        <Card className="p-4">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold text-slate-900">Xu Hướng OEE Theo Ngày – 17/3/2026</h3>
-            <Button variant="outline" size="sm">
-              Ngày
-              <RefreshCw className="w-3 h-3 ml-2" />
-            </Button>
-          </div>
-          <ResponsiveContainer width="100%" height={320}>
-            <LineChart data={trendData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-              <XAxis dataKey="date" />
-              <YAxis domain={[60, 100]} />
-              <RechartTooltip formatter={(value) => `${value}%`} />
-              <Legend />
-              <Line type="monotone" dataKey="oee" stroke="#f97316" strokeWidth={2} dot={{ r: 4 }} name="OEE" />
-              <Line type="monotone" dataKey="availability" stroke="#3b82f6" strokeWidth={2} dot={{ r: 4 }} strokeDasharray="5 5" name="A" />
-              <Line type="monotone" dataKey="performance" stroke="#10b981" strokeWidth={2} dot={{ r: 4 }} strokeDasharray="5 5" name="P" />
-              <Line type="monotone" dataKey="quality" stroke="#a855f7" strokeWidth={2} dot={{ r: 4 }} strokeDasharray="5 5" name="Q" />
-            </LineChart>
-          </ResponsiveContainer>
+          )}
         </Card>
 
-        {/* Detail Table */}
         <Card className="p-4">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold text-slate-900">Chi Tiết OEE Tùng Thiết Bị</h3>
-            <span className="text-sm text-slate-500">Cập nhật 26/02/2025</span>
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="font-semibold text-slate-900">
+              Chi Tiết OEE Từng Thiết Bị
+            </h3>
+            <span className="text-sm text-slate-500">
+              Cập nhật {new Date().toLocaleDateString("vi-VN")}
+            </span>
           </div>
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow className="bg-slate-50">
-                  <TableHead className="text-slate-600 font-semibold">THIẾT BỊ</TableHead>
-                  <TableHead className="text-right text-slate-600 font-semibold">TỔNG GIỜ KH</TableHead>
-                  <TableHead className="text-right text-slate-600 font-semibold">A (%)</TableHead>
-                  <TableHead className="text-right text-slate-600 font-semibold">P (%)</TableHead>
-                  <TableHead className="text-right text-slate-600 font-semibold">Q (%)</TableHead>
-                  <TableHead className="text-right text-slate-600 font-semibold">OEE (%)</TableHead>
-                  <TableHead className="text-right text-slate-600 font-semibold">TG TỔN THẤT (H)</TableHead>
-                  <TableHead className="text-slate-600 font-semibold">ĐÁNH GIÁ</TableHead>
+                  <TableHead className="font-semibold text-slate-600">
+                    THIẾT BỊ
+                  </TableHead>
+                  <TableHead className="text-right font-semibold text-slate-600">
+                    TỔNG GIỜ KH
+                  </TableHead>
+                  <TableHead className="text-right font-semibold text-slate-600">
+                    A (%)
+                  </TableHead>
+                  <TableHead className="text-right font-semibold text-slate-600">
+                    P (%)
+                  </TableHead>
+                  <TableHead className="text-right font-semibold text-slate-600">
+                    Q (%)
+                  </TableHead>
+                  <TableHead className="text-right font-semibold text-slate-600">
+                    OEE (%)
+                  </TableHead>
+                  <TableHead className="text-right font-semibold text-slate-600">
+                    TG TỔN THẤT (H)
+                  </TableHead>
+                  <TableHead className="font-semibold text-slate-600">
+                    ĐÁNH GIÁ
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {mockOEEData.map((row, idx) => (
-                  <TableRow key={idx} className="border-b border-slate-200 hover:bg-slate-50">
-                    <TableCell className="font-medium text-slate-900">{row.device}</TableCell>
-                    <TableCell className="text-right text-slate-600">{row.totalHours}h</TableCell>
+                {deviceRows.length === 0 ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={8}
+                      className="py-8 text-center text-muted-foreground"
+                    >
+                      Không có lô hoàn thành trong kỳ đã chọn.
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+                {deviceRows.map((row) => (
+                  <TableRow
+                    key={row.assetId}
+                    className="border-b border-slate-200 hover:bg-slate-50"
+                  >
+                    <TableCell className="font-medium text-slate-900">
+                      {row.device}
+                    </TableCell>
+                    <TableCell className="text-right text-slate-600">
+                      {row.totalHours}h
+                    </TableCell>
                     <TableCell className="text-right">
-                      <div className="w-24 ml-auto">
-                        <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                          <div className="h-full bg-blue-500" style={{ width: `${row.availability}%` }} />
+                      <div className="ml-auto w-24">
+                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full bg-blue-500"
+                            style={{ width: `${row.availability}%` }}
+                          />
                         </div>
-                        <div className="text-sm font-semibold text-blue-600 mt-1">{row.availability.toFixed(1)}%</div>
+                        <div className="mt-1 text-sm font-semibold text-blue-600">
+                          {row.availability.toFixed(1)}%
+                        </div>
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="w-24 ml-auto">
-                        <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                          <div className="h-full bg-green-500" style={{ width: `${row.performance}%` }} />
+                      <div className="ml-auto w-24">
+                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full bg-green-500"
+                            style={{ width: `${row.performance}%` }}
+                          />
                         </div>
-                        <div className="text-sm font-semibold text-green-600 mt-1">{row.performance.toFixed(1)}%</div>
+                        <div className="mt-1 text-sm font-semibold text-green-600">
+                          {row.performance.toFixed(1)}%
+                        </div>
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="w-24 ml-auto">
-                        <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                          <div className="h-full bg-purple-500" style={{ width: `${row.quality}%` }} />
+                      <div className="ml-auto w-24">
+                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full bg-purple-500"
+                            style={{ width: `${row.quality}%` }}
+                          />
                         </div>
-                        <div className="text-sm font-semibold text-purple-600 mt-1">{row.quality.toFixed(1)}%</div>
+                        <div className="mt-1 text-sm font-semibold text-purple-600">
+                          {row.quality.toFixed(1)}%
+                        </div>
                       </div>
                     </TableCell>
-                    <TableCell className="text-right font-bold text-orange-600">{row.oee.toFixed(1)}%</TableCell>
-                    <TableCell className="text-right text-slate-600">{row.downtime.toFixed(1)}h</TableCell>
+                    <TableCell className="text-right font-bold text-orange-600">
+                      {row.oee.toFixed(1)}%
+                    </TableCell>
+                    <TableCell className="text-right text-slate-600">
+                      {row.downtime.toFixed(1)}h
+                    </TableCell>
                     <TableCell>
-                      <Badge variant="outline" className={cn(
-                        "text-xs",
-                        row.assessment === "Trung bình" && "bg-amber-50 text-amber-700 border-amber-200",
-                        row.assessment === "Cần cải thiện" && "bg-red-50 text-red-700 border-red-200",
-                        row.assessment === "Xuất sắc" && "bg-green-50 text-green-700 border-green-200"
-                      )}>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "text-xs",
+                          row.assessment === "Trung bình" &&
+                            "border-amber-200 bg-amber-50 text-amber-700",
+                          row.assessment === "Cần cải thiện" &&
+                            "border-red-200 bg-red-50 text-red-700",
+                          row.assessment === "Xuất sắc" &&
+                            "border-green-200 bg-green-50 text-green-700",
+                        )}
+                      >
                         {row.assessment}
                       </Badge>
                     </TableCell>
