@@ -84,9 +84,9 @@ export const useRealtimeStore = create<RealtimeStore>((set, get) => ({
 
     socket.on('disconnect', () => set({ connected: false }));
     socket.on('connect_error', (err: any) => {
-      // Surface root cause quickly in DevTools console
+      // Surface root cause quickly in DevTools console without crashing Next.js dev overlay
       // eslint-disable-next-line no-console
-      console.error('[realtime] connect_error', err?.message ?? err, err);
+      console.warn('[realtime] connect_error', err?.message ?? err);
     });
 
     socket.on('asset_attribute_update', (msg: any) => {

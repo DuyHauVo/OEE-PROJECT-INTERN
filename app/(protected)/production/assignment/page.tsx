@@ -42,6 +42,11 @@ import {
   Grid3X3,
   List,
   Download,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
 } from "lucide-react"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
@@ -65,6 +70,29 @@ export default function ProductionAssignmentPage() {
   const { data: assets = [] } = useAssets()
   const { data: products = [] } = useProducts()
   const [viewMode, setViewMode] = useState<"table" | "grid" | "horizontal">("table")
+  const [isMobileFormOpen, setIsMobileFormOpen] = useState(false)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+
+  useEffect(() => {
+    if (typeof window === "undefined") return
+
+    const mediaQuery = window.matchMedia('(max-width: 767px)')
+    const handleMediaChange = (e: MediaQueryListEvent | MediaQueryList) => {
+      if (e.matches) {
+        setViewMode("grid")
+      } else {
+        setViewMode("table")
+      }
+    }
+
+    // Thiết lập ban đầu
+    handleMediaChange(mediaQuery)
+
+    // Lắng nghe sự kiện thu phóng màn hình
+    mediaQuery.addEventListener("change", handleMediaChange)
+    return () => mediaQuery.removeEventListener("change", handleMediaChange)
+  }, [])
 
   // Function to generate next job ID with pattern JOBYYMMDD00x
   const generateNextJobId = (currentList: typeof tasks) => {
@@ -395,23 +423,41 @@ export default function ProductionAssignmentPage() {
     setEquipmentSearch("")
   }
 
+  const totalPages = Math.ceil(pendingTasks.length / pageSize) || 1
+  const startIndex = (currentPage - 1) * pageSize
+  const paginatedTasks = pendingTasks.slice(startIndex, startIndex + pageSize)
+
   return (
     <>
       <div className="space-y-6">
         {/* Page header with weekly plan button */}
-        <div className="flex items-center justify-between">
-          <h1 className="text-xl font-semibold">Phân công sản xuất</h1>
-          <Link href="/production/weekly-plan">
-            <Button variant="outline" className="gap-2">
-              <CalendarDays className="h-4 w-4" />
-              Xem kế hoạch tuần
-            </Button>
-          </Link>
+        <div className="flex flex-col sm:flex-row items-center sm:justify-between gap-3 text-center sm:text-left">
+          <h1 className="text-xl font-semibold w-full sm:w-auto">Phân công sản xuất</h1>
+          <div className="w-full sm:w-auto flex justify-end">
+            <Link href="/production/weekly-plan">
+              <Button variant="outline" className="gap-2 w-full sm:w-auto">
+                <CalendarDays className="h-4 w-4" />
+                Xem kế hoạch tuần
+              </Button>
+            </Link>
+          </div>
+        </div>
+
+        {/* Mobile toggle button for Form */}
+        <div className="sm:hidden flex justify-between items-center mb-[-0.5rem]">
+           <Button
+             variant="outline"
+             className="w-full justify-between font-semibold"
+             onClick={() => setIsMobileFormOpen(!isMobileFormOpen)}
+           >
+             Thêm phân công
+             <ChevronDown className={cn("h-4 w-4 transition-transform", isMobileFormOpen ? "rotate-180" : "")} />
+           </Button>
         </div>
 
         {/* Form */}
-        <div className="bg-card rounded-lg border p-6">
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-4">
+        <div className={cn("bg-card rounded-lg border p-4 sm:p-6", !isMobileFormOpen && "hidden sm:block")}>
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-4">
             <div>
               <Label className="text-sm font-medium">Mã nhiệm vụ sản xuất</Label>
               <Input
@@ -478,7 +524,7 @@ export default function ProductionAssignmentPage() {
                 <SelectTrigger className="mt-1.5">
                   <SelectValue placeholder="Chọn sản phẩm từ danh sách" />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="max-h-[200px] overflow-y-auto">
                   {products.map((product) => (
                     <SelectItem key={product.id} value={product.id}>
                       <div className="flex items-center gap-2">
@@ -529,7 +575,7 @@ export default function ProductionAssignmentPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-4 mb-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
             <div>
               <Label className="text-sm font-medium">Công đoạn</Label>
               <Input
@@ -554,7 +600,7 @@ export default function ProductionAssignmentPage() {
                   : "Chưa có khai báo Sản phẩm & Chu kỳ cho cặp Thiết bị + Sản phẩm"}
               </p>
             </div>
-            <div className="col-span-2">
+            <div className="col-span-1 sm:col-span-2 lg:col-span-2">
               <Label className="text-sm font-medium">Ngày sản xuất</Label>
               <div className="flex items-center gap-2 mt-1.5">
                 <Popover>
@@ -678,49 +724,76 @@ export default function ProductionAssignmentPage() {
 
         {/* Table */}
         <div className="bg-card rounded-lg border">
-          <div className="flex items-center justify-between p-4 border-b">
-            <h2 className="text-lg font-semibold">Danh sách phân công</h2>
-            <div className="flex items-center gap-2">
-              <div className="flex items-center border rounded-lg">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 border-b gap-4">
+            <div className="flex items-center justify-between w-full sm:w-auto">
+              <h2 className="text-lg font-semibold">Danh sách phân công</h2>
+              <div className="flex sm:hidden items-center border rounded-lg">
                 <Button
                   variant={viewMode === "table" ? "default" : "ghost"}
                   size="sm"
-                  className="rounded-none border-r"
+                  className="rounded-none border-r h-8 px-2"
                   onClick={() => setViewMode("table")}
-                  title="Chế độ bảng"
                 >
                   <FileText className="h-4 w-4" />
                 </Button>
                 <Button
                   variant={viewMode === "grid" ? "default" : "ghost"}
                   size="sm"
-                  className="rounded-none border-r"
+                  className="rounded-none border-r h-8 px-2"
                   onClick={() => setViewMode("grid")}
-                  title="Chế độ lưới"
                 >
                   <Grid3X3 className="h-4 w-4" />
                 </Button>
                 <Button
                   variant={viewMode === "horizontal" ? "default" : "ghost"}
                   size="sm"
-                  className="rounded-none"
+                  className="rounded-none h-8 px-2"
                   onClick={() => setViewMode("horizontal")}
-                  title="Chế độ ngang"
                 >
                   <List className="h-4 w-4" />
                 </Button>
               </div>
-              <Button variant="outline" size="sm" onClick={handleExportCSV} className="gap-2">
+            </div>
+            
+            <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
+              <div className="hidden sm:flex items-center border rounded-lg mr-2">
+                <Button
+                  variant={viewMode === "table" ? "default" : "ghost"}
+                  size="sm"
+                  className="rounded-none border-r h-8 px-2"
+                  onClick={() => setViewMode("table")}
+                >
+                  <FileText className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant={viewMode === "grid" ? "default" : "ghost"}
+                  size="sm"
+                  className="rounded-none border-r h-8 px-2"
+                  onClick={() => setViewMode("grid")}
+                >
+                  <Grid3X3 className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant={viewMode === "horizontal" ? "default" : "ghost"}
+                  size="sm"
+                  className="rounded-none h-8 px-2"
+                  onClick={() => setViewMode("horizontal")}
+                >
+                  <List className="h-4 w-4" />
+                </Button>
+              </div>
+              <Button variant="outline" size="sm" onClick={handleExportCSV} className="gap-2 h-8">
                 <Download className="h-4 w-4" />
                 Xuất CSV
               </Button>
               <Button
                 variant="destructive"
                 size="sm"
+                className="h-8 whitespace-nowrap"
                 disabled={selectedTaskIds.length === 0}
                 onClick={() => setBulkDeleteDialogOpen(true)}
               >
-                Xóa đã chọn ({selectedTaskIds.length})
+                Xóa ({selectedTaskIds.length})
               </Button>
             </div>
           </div>
@@ -751,7 +824,7 @@ export default function ProductionAssignmentPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {pendingTasks.map((item, index) => {
+                {paginatedTasks.map((item, index) => {
                   const taskCycle = cycleInfoByEquipmentProduct.get(
                     `${item.equipmentId}:${item.productId}`
                   )
@@ -765,7 +838,7 @@ export default function ProductionAssignmentPage() {
                         }
                       />
                     </TableCell>
-                    <TableCell>{index + 1}</TableCell>
+                    <TableCell>{startIndex + index + 1}</TableCell>
                     <TableCell>
                       <span className="text-primary font-medium">{item.jobId}</span>
                     </TableCell>
@@ -837,8 +910,8 @@ export default function ProductionAssignmentPage() {
 
           {/* Grid View */}
           {viewMode === "grid" && (
-            <div className="grid grid-cols-4 gap-4 p-4">
-              {pendingTasks.map((item) => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 p-4">
+              {paginatedTasks.map((item) => {
                 const taskCycle = cycleInfoByEquipmentProduct.get(
                   `${item.equipmentId}:${item.productId}`
                 )
@@ -955,16 +1028,16 @@ export default function ProductionAssignmentPage() {
           {/* Horizontal View */}
           {viewMode === "horizontal" && (
             <div className="space-y-2 p-4">
-              {pendingTasks.map((item, index) => {
+              {paginatedTasks.map((item, index) => {
                 const taskCycle = cycleInfoByEquipmentProduct.get(
                   `${item.equipmentId}:${item.productId}`
                 )
                 return (
                 <div
                   key={item.id}
-                  className="border rounded-lg p-4 flex items-center justify-between hover:bg-muted/50 transition-colors"
+                  className="border rounded-lg p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between hover:bg-muted/50 transition-colors gap-4"
                 >
-                  <div className="flex items-center gap-4 flex-1">
+                  <div className="flex flex-wrap items-center gap-4 flex-1 w-full sm:w-auto">
                     <Checkbox
                       checked={selectedTaskIds.includes(item.id)}
                       onCheckedChange={(checked) =>
@@ -972,7 +1045,7 @@ export default function ProductionAssignmentPage() {
                       }
                     />
                     <div className="text-sm font-medium text-muted-foreground min-w-fit">
-                      {index + 1}
+                      {startIndex + index + 1}
                     </div>
                     <div className="min-w-32">
                       <div className="text-xs text-muted-foreground mb-1">MÃ NHIỆM VỤ</div>
@@ -1057,6 +1130,51 @@ export default function ProductionAssignmentPage() {
               })}
             </div>
           )}
+
+          {/* Pagination */}
+          {pendingTasks.length > 0 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between p-4 border-t text-sm text-muted-foreground gap-4">
+              <div className="text-center sm:text-left">
+                Hiển thị {startIndex + 1} - {Math.min(startIndex + pageSize, pendingTasks.length)} trên tổng số {pendingTasks.length} nhiệm vụ
+              </div>
+              <div className="flex items-center gap-4 flex-wrap justify-center">
+                <div className="flex items-center gap-2">
+                  <span>Số lượng/trang:</span>
+                  <Select
+                    value={String(pageSize)}
+                    onValueChange={(val) => {
+                      setPageSize(Number(val))
+                      setCurrentPage(1)
+                    }}
+                  >
+                    <SelectTrigger className="h-8 w-[70px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="10">10</SelectItem>
+                      <SelectItem value="25">25</SelectItem>
+                      <SelectItem value="50">50</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => setCurrentPage(1)} disabled={currentPage === 1}>
+                    <ChevronsLeft className="h-4 w-4" />
+                  </Button>
+                  <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}>
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <span className="px-2 font-medium">Trang {currentPage}/{totalPages}</span>
+                  <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                  <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => setCurrentPage(totalPages)} disabled={currentPage === totalPages}>
+                    <ChevronsRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1070,7 +1188,7 @@ export default function ProductionAssignmentPage() {
 
           {editItem && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <Label className="text-sm font-medium">Mã nhiệm vụ</Label>
                   <Input value={editFormData.jobId || ""} readOnly className="mt-1.5 bg-muted" />

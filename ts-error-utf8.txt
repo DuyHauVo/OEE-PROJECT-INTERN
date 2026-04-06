@@ -1,0 +1,6 @@
+﻿app/(protected)/master-data/equipment/page.tsx(111,26): error TS2345: Argument of type 'Record<string, unknown>' is not assignable to parameter of type 'CreateAssetDto'.
+  Type 'Record<string, unknown>' is missing the following properties from type 'CreateAssetDto': code, name
+features/asset/components/EquipmentDetailModal.tsx(420,11): error TS2322: Type '{ productId: string; cycleTimeSec: number; quantityFactor: number; status: "ACTIVE" | "INACTIVE"; } | { productId: string; cycleTimeSec: string; quantityFactor: number; status: "ACTIVE"; }' is not assignable to type 'Partial<{ productId: string; cycleTimeSec: number; quantityFactor: number; status: "ACTIVE" | "INACTIVE"; }> | undefined'.
+  Type '{ productId: string; cycleTimeSec: string; quantityFactor: number; status: "ACTIVE"; }' is not assignable to type 'Partial<{ productId: string; cycleTimeSec: number; quantityFactor: number; status: "ACTIVE" | "INACTIVE"; }>'.
+    Types of property 'cycleTimeSec' are incompatible.
+      Type 'string' is not assignable to type 'number'.

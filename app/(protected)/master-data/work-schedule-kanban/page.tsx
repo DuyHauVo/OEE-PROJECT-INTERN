@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { ChevronLeft, ChevronRight, CalendarDays, CalendarClock, X } from "lucide-react"
+import { DeleteDialog } from "@/components/oee/delete-dialog"
 import { useWorkScheduleKanban } from "@/features/work-schedule-kanban/hooks/useWorkScheduleKanban"
 import { AssignDayDialog } from "@/features/work-schedule-kanban/components/AssignDayDialog"
 import { SHIFTS, CALENDAR_HEADERS, MONTH_NAMES } from "@/features/work-schedule-kanban/types/work-schedule-kanban.types"
@@ -28,6 +29,7 @@ export default function WorkScheduleKanbanPage() {
   } = useWorkScheduleKanban()
 
   const [assignOpen, setAssignOpen] = useState(false)
+  const [deleteInfo, setDeleteInfo] = useState<{ dateKey: string; shiftId: string } | null>(null)
 
   return (
     <>
@@ -44,7 +46,7 @@ export default function WorkScheduleKanbanPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center justify-end w-full sm:w-auto gap-2 flex-wrap">
             <Button
               onClick={() => setAssignOpen(true)}
               variant="outline"
@@ -58,15 +60,16 @@ export default function WorkScheduleKanbanPage() {
         </div>
 
         {/* Stats bar */}
-        <div className="flex items-center gap-4 text-xs text-muted-foreground bg-card border rounded-lg px-4 py-2.5">
-          <span>
-            <span className="font-bold text-foreground">{MONTH_NAMES[month]} {year}</span>
-          </span>
-          <span className="text-border">|</span>
-          <span>
-            Ngày có ca: <span className="font-bold text-primary">{runningDays}</span>/{daysInMonth} ngày
-          </span>
-          <span className="text-border">|</span>
+        <div className="flex flex-col gap-2.5 text-xs text-muted-foreground bg-card border rounded-lg px-4 py-3">
+          <div className="flex items-center gap-4 flex-wrap">
+            <span>
+              <span className="font-bold text-foreground">{MONTH_NAMES[month]} {year}</span>
+            </span>
+            <span className="text-border hidden sm:inline">|</span>
+            <span>
+              Ngày có ca: <span className="font-bold text-primary">{runningDays}</span>/{daysInMonth} ngày
+            </span>
+          </div>
           <div className="flex items-center gap-2 flex-wrap">
             {SHIFTS.slice(0, 4).map(s => (
               <span key={s.id} className={cn("px-1.5 py-0.5 rounded text-[10px] font-bold border", s.bgColor, s.color, s.borderColor)}>
@@ -158,15 +161,19 @@ export default function WorkScheduleKanbanPage() {
                       return (
                         <div
                           key={shiftId}
+                          onClick={() => setDeleteInfo({ dateKey: cell.dateKey!, shiftId })}
                           className={cn(
-                            "group flex items-center justify-between px-1.5 py-0.5 rounded text-[10px] font-bold border",
+                            "group flex items-center justify-center sm:justify-between px-0.5 sm:px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer sm:cursor-default",
                             shift.bgColor, shift.color, shift.borderColor
                           )}
                         >
-                          <span className="truncate">{shift.code}</span>
+                          <span className="shrink-0 leading-none">{shift.code}</span>
                           <button
-                            onClick={() => removeShift(cell.dateKey!, shiftId)}
-                            className="opacity-0 group-hover:opacity-100 transition-opacity ml-0.5 hover:text-red-600 shrink-0"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setDeleteInfo({ dateKey: cell.dateKey!, shiftId })
+                            }}
+                            className="hidden sm:block opacity-0 group-hover:opacity-100 transition-opacity ml-0.5 hover:text-red-600 shrink-0"
                           >
                             <X className="h-2.5 w-2.5" />
                           </button>
@@ -198,6 +205,19 @@ export default function WorkScheduleKanbanPage() {
         onOpenChange={setAssignOpen}
         existingShifts={calendarShifts}
         onApply={handleAssignApply}
+      />
+
+      <DeleteDialog
+        open={!!deleteInfo}
+        onOpenChange={(open) => !open && setDeleteInfo(null)}
+        title="Xóa ca làm việc"
+        description={`Bạn có chắc chắn muốn xóa ca làm việc này không?`}
+        onConfirm={() => {
+          if (deleteInfo) {
+            removeShift(deleteInfo.dateKey, deleteInfo.shiftId)
+            setDeleteInfo(null)
+          }
+        }}
       />
     </>
   )

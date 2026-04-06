@@ -1,12 +1,21 @@
 "use client"
 
-import { ReactNode } from "react"
+import { createContext, useContext, useState, useEffect, ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ArrowLeft, BarChart3, Settings, Package, AlertTriangle, AlertCircle, Clock, Calendar } from "lucide-react"
+import { ArrowLeft, BarChart3, Settings, Package, AlertTriangle, AlertCircle, Clock, Calendar, AlignJustify, LayoutGrid } from "lucide-react"
 import { cn } from "@/lib/utils"
+
+export const MasterDataViewContext = createContext({
+  viewMode: "table" as "table" | "card",
+  setViewMode: (v: "table" | "card") => {}
+})
+
+export function useMasterDataView() {
+  return useContext(MasterDataViewContext)
+}
 
 interface Tab {
   id: string
@@ -45,32 +54,66 @@ export function MasterDataLayout({
   children,
 }: MasterDataLayoutProps) {
   const pathname = usePathname()
+  const [viewMode, setViewMode] = useState<"table" | "card">("table")
+
+  useEffect(() => {
+    const checkMobile = () => {
+      if (window.innerWidth < 768) {
+        setViewMode("card")
+      } else {
+        setViewMode("table")
+      }
+    }
+    checkMobile()
+    window.addEventListener("resize", checkMobile)
+    return () => window.removeEventListener("resize", checkMobile)
+  }, [])
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <div className={cn("p-3 rounded-lg", iconColor)}>
-            <Icon className="h-6 w-6" />
+    <MasterDataViewContext.Provider value={{ viewMode, setViewMode }}>
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 md:gap-0">
+          <div className="flex items-center justify-center md:justify-start gap-4 w-full md:w-auto">
+            <div className={cn("p-2 md:p-3 rounded-lg shrink-0", iconColor)}>
+              <Icon className="h-6 w-6" />
+            </div>
+            <div className="text-left">
+              <h1 className="text-lg md:text-xl font-semibold text-foreground">
+                Thiết Lập Dữ Liệu: {title}
+              </h1>
+              <p className="hidden md:block text-sm text-muted-foreground">{description}</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-semibold text-foreground">
-              Thiết Lập Dữ Liệu: {title}
-            </h1>
-            <p className="text-sm text-muted-foreground">{description}</p>
+          <div className="flex items-center justify-between md:justify-end gap-3 w-full md:w-auto">
+            <div className="text-sm text-muted-foreground whitespace-nowrap">
+              Tổng: <span className="text-primary font-medium">{totalRecords} bản ghi</span>
+            </div>
+            <div className="flex md:hidden items-center bg-muted p-1 rounded-md shrink-0">
+              <button  
+                className={cn("p-1.5 rounded-sm transition-colors", viewMode === "card" ? "bg-background shadow-sm" : "text-muted-foreground hover:bg-background/50")}
+                onClick={() => setViewMode("card")}
+                title="Dạng thẻ"
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+              <button 
+                className={cn("p-1.5 rounded-sm transition-colors", viewMode === "table" ? "bg-background shadow-sm" : "text-muted-foreground hover:bg-background/50")}
+                onClick={() => setViewMode("table")}
+                title="Dạng bảng"
+              >
+                <AlignJustify className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
-        <div className="text-sm text-muted-foreground">
-          Tổng: <span className="text-primary font-medium">{totalRecords} bản ghi</span>
-        </div>
-      </div>
 
-      {/* Content */}
-      <div className="bg-card rounded-lg border p-6">
-        {children}
+        {/* Content */}
+        <div className="bg-card rounded-lg border p-3 md:p-6 w-full max-w-full overflow-hidden">
+          {children}
+        </div>
       </div>
-    </div>
+    </MasterDataViewContext.Provider>
   )
 }
 
