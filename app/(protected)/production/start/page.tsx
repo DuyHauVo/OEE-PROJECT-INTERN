@@ -9,7 +9,14 @@ import {
   assignmentsApi,
   toProductionAssignment,
 } from "@/features/production/api/assignments.api";
-import { useStartProductionMutation } from "@/features/production/hooks/useProductionLogs";
+import {
+  useStartProductionMutation,
+  useUpdateProductionLogMutation,
+  useCompleteProductionLogMutation,
+  usePauseProductionLogMutation,
+  useResumeProductionLogMutation,
+} from "@/features/production/hooks/useProductionLogs";
+import { toast } from "sonner";
 import { useProductionStore } from "@/features/production/store/production.store";
 import { TaskDetailModal } from "@/components/oee/task-detail-modal";
 import { StartSuccessDialog } from "@/components/oee/start-success-dialog";
@@ -75,7 +82,12 @@ export default function TaskSelectionPage() {
   const queryClient = useQueryClient();
   const { updateTask, updateProductionData } = useAssignments();
   const startProductionMutation = useStartProductionMutation();
+  const updateLogMutation = useUpdateProductionLogMutation();
+  const completeLogMutation = useCompleteProductionLogMutation();
+  const pauseLogMutation = usePauseProductionLogMutation();
+  const resumeLogMutation = useResumeProductionLogMutation();
   const productionStore = useProductionStore();
+  const [selectedLogId, setSelectedLogId] = useState<string>("");
   const { data: equipment = [] } = useAssets();
   const { data: stoppageReasons = [] } = useStoppageReasons();
   const { data: ngReasons = [] } = useNgReasons();
@@ -371,9 +383,10 @@ export default function TaskSelectionPage() {
   const confirmStartProduction = async () => {
     if (!selectedTask) return;
     try {
-      await startProductionMutation.mutateAsync({
+      const created = await startProductionMutation.mutateAsync({
         assignmentId: selectedTask.id,
       });
+      setSelectedLogId(created.id);
       setSelectedTask((prev) =>
         prev ? { ...prev, status: "in-progress" } : null,
       );
@@ -1200,8 +1213,37 @@ export default function TaskSelectionPage() {
         selectedTask={selectedTask || null}
         ngReasons={ngReasonsForTask}
         stoppageReasons={stoppageReasonsForTask}
-        onSave={(payload) => {
+        onSave={async (payload) => {
           if (!selectedTask) return;
+          if (selectedLogId) {
+            try {
+              await updateLogMutation.mutateAsync({
+                id: selectedLogId,
+                dto: {
+                  goodQuantity: Math.max(0, payload.cumulativeQuantity - payload.ngQuantity),
+                  ngQuantity: payload.ngQuantity,
+                  ngRecords: payload.ngEntries.map((item) => ({
+                    reason: item.reason,
+                    quantity: item.quantity,
+                    notes: "",
+                  })),
+                  stopRecords: payload.stoppageEntries.map((item) => ({
+                    reason: item.reason,
+                    category: "STOP",
+                    durationSec: 0,
+                    notes: item.interval,
+                  })),
+                },
+              });
+
+              if (payload.isPaused) {
+                await pauseLogMutation.mutateAsync(selectedLogId);
+              }
+            } catch (err) {
+              console.error("Lỗi khi lưu thay đổi lên server", err);
+            }
+          }
+
           const updateRecord = {
             id: String(Date.now()),
             timestamp: new Date().toLocaleString("vi-VN"),
@@ -1238,12 +1280,39 @@ export default function TaskSelectionPage() {
             "productionUpdates",
             JSON.stringify([updateRecord, ...existingUpdates]),
           );
+          
           setIsRunning(false);
           setUpdateDialogOpen(false);
+          toast.success("Đã ghi nhận cập nhật và trạng thái thành công");
           router.push("/production/update");
         }}
-        onComplete={(payload) => {
+        onComplete={async (payload) => {
           if (!selectedTask) return;
+          if (selectedLogId) {
+            try {
+              await completeLogMutation.mutateAsync({
+                id: selectedLogId,
+                dto: {
+                  goodQuantity: Math.max(0, payload.cumulativeQuantity - payload.ngQuantity),
+                  ngQuantity: payload.ngQuantity,
+                  ngRecords: payload.ngEntries.map((item) => ({
+                    reason: item.reason,
+                    quantity: item.quantity,
+                    notes: "",
+                  })),
+                  stopRecords: payload.stoppageEntries.map((item) => ({
+                    reason: item.reason,
+                    category: "STOP",
+                    durationSec: 0,
+                    notes: item.interval,
+                  })),
+                },
+              });
+            } catch (err) {
+              console.error("Lỗi khi hoàn thành sản xuất lên server", err);
+            }
+          }
+
           updateTask(selectedTask.id, { status: "completed" });
           updateProductionData(selectedTask.id, {
             taskId: selectedTask.id,
