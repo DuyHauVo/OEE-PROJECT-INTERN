@@ -20,6 +20,7 @@ export function useOeeReport(
       params?.startDate ?? null,
       params?.endDate ?? null,
       params?.assetId ?? null,
+      params?.assetIds ?? null,
     ],
     queryFn: () => oeeReportApi.getOeeReport(params!),
     enabled,

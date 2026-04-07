@@ -6,6 +6,7 @@ export interface OeeReportQuery {
   startDate: string
   endDate: string
   assetId?: string
+  assetIds?: string[]
 }
 
 export interface OeeDeviceRow {
@@ -56,15 +57,18 @@ export const oeeReportApi = {
   getOeeReport: async (
     query: OeeReportQuery,
   ): Promise<OeeReportResponse> => {
+    const params: Record<string, string> = {
+      startDate: query.startDate,
+      endDate: query.endDate,
+    }
+    if (query.assetIds?.length) {
+      params.assetIds = query.assetIds.join(',')
+    } else if (query.assetId) {
+      params.assetId = query.assetId
+    }
     const res = await apiClient.get<
       ApiResponse<OeeReportResponse> | OeeReportResponse
-    >('/reports/oee-report', {
-      params: {
-        startDate: query.startDate,
-        endDate: query.endDate,
-        ...(query.assetId ? { assetId: query.assetId } : {}),
-      },
-    })
+    >('/reports/oee-report', { params })
     const body: any = (res.data as any)?.data ?? res.data
     return {
       deviceRows: Array.isArray(body?.deviceRows) ? body.deviceRows : [],

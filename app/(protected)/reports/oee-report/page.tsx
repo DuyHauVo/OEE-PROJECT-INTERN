@@ -8,13 +8,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
   Table,
   TableBody,
   TableCell,
@@ -31,6 +24,14 @@ import {
 } from "@/lib/date-utils"
 import { useOeeReport } from "@/features/reports/hooks/useOeeReport"
 import { useAssets } from "@/features/asset/hooks/useAssets"
+import {
+  oeeAssessmentLabel,
+  availabilityTier,
+  performanceTier,
+  qualityTier,
+  trendLine,
+} from "@/features/reports/utils/oee-report.utils"
+import { AssetMultiSelect } from "@/features/reports/components/AssetMultiSelect"
 import { Download, Printer, RefreshCw, TrendingUp } from "lucide-react"
 import {
   BarChart,
@@ -44,68 +45,53 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts"
-const ALL_EQUIPMENT = "all"
-
-function oeeAssessmentLabel(oee: number): string {
-  if (oee >= 85) return "Xuất sắc"
-  if (oee >= 70) return "Trung bình"
-  return "Cần cải thiện"
-}
-
-function availabilityTier(a: number) {
-  if (a >= 88) return { text: "Tốt", className: "text-green-600" }
-  if (a >= 75) return { text: "Bình thường", className: "text-yellow-600" }
-  return { text: "Cần cải thiện", className: "text-red-600" }
-}
-
-function performanceTier(p: number) {
-  if (p >= 88) return { text: "Tốt", className: "text-green-600" }
-  if (p >= 75) return { text: "Bình thường", className: "text-yellow-600" }
-  return { text: "Cần cải thiện", className: "text-red-600" }
-}
-
-function qualityTier(q: number) {
-  if (q >= 97) return { text: "Xuất sắc", className: "text-green-600" }
-  if (q >= 94) return { text: "Tốt", className: "text-green-600" }
-  return { text: "Cần cải thiện", className: "text-amber-600" }
-}
-
-function trendLine(delta: number): { arrow: string; className: string; body: string } {
-  const abs = Math.abs(delta).toFixed(1)
-  if (delta > 0)
-    return {
-      arrow: "▲",
-      className: "text-green-600",
-      body: `+${abs}% so với kỳ liền trước`,
-    }
-  if (delta < 0)
-    return {
-      arrow: "▼",
-      className: "text-red-600",
-      body: `${abs}% so với kỳ liền trước`,
-    }
-  return {
-    arrow: "—",
-    className: "text-slate-500",
-    body: "Không đổi so với kỳ liền trước",
-  }
-}
 
 function defaultDateRange() {
   const now = new Date()
-  const start = new Date(now.getFullYear(), now.getMonth(), 1)
-  return { fromDate: toDateString(start), toDate: toDateString(now) }
+  const today = toDateString(now)
+  return { fromDate: today, toDate: today }
 }
 
 export default function OEEReportPage() {
   const queryClient = useQueryClient()
   const initial = useMemo(() => defaultDateRange(), [])
+
+  // selectedAssets: [] = all; [id] = 1 machine; [id1,id2,...] = multiple machines
+  const [selectedAssets, setSelectedAssets] = useState<string[]>([])
   const [filters, setFilters] = useState({
     fromDate: initial.fromDate,
     toDate: initial.toDate,
-    equipmentId: ALL_EQUIPMENT,
   })
-  const [appliedFilters, setAppliedFilters] = useState(filters)
+  const [appliedFilters, setAppliedFilters] = useState({
+    ...filters,
+    assetIds: [] as string[],
+  })
+
+  // Constraint: "all" or multiple assets → only 1 day
+  // Only when selecting exactly 1 asset can a date range be chosen
+  const isSingleAsset = selectedAssets.length === 1
+  const isMultiAsset = !isSingleAsset
+
+  const handleAssetChange = (ids: string[]) => {
+    setSelectedAssets(ids)
+    // If switching to multiple assets → set toDate = fromDate
+    if (ids.length > 1) {
+      setFilters((f) => ({ ...f, toDate: f.fromDate }))
+    }
+  }
+
+  const handleFromDateChange = (val: string) => {
+    if (isMultiAsset) {
+      // Multiple assets → always lock toDate = fromDate
+      setFilters({ fromDate: val, toDate: val })
+    } else {
+      setFilters((f) => ({ ...f, fromDate: val }))
+    }
+  }
+
+  const handleToDateChange = (val: string) => {
+    setFilters((f) => ({ ...f, toDate: val }))
+  }
 
   const { data: assets = [], isLoading: assetsLoading } = useAssets()
   const assetsSorted = useMemo(
@@ -121,18 +107,20 @@ export default function OEEReportPage() {
       startDate: toStartOfLocalDayUtcIso(start),
       endDate: toEndOfLocalDayUtcIso(end),
       assetId:
-        appliedFilters.equipmentId === ALL_EQUIPMENT
-          ? undefined
-          : appliedFilters.equipmentId,
+        appliedFilters.assetIds.length === 1
+          ? appliedFilters.assetIds[0]
+          : undefined,
+      assetIds:
+        appliedFilters.assetIds.length > 1
+          ? appliedFilters.assetIds
+          : undefined,
     }
   }, [appliedFilters])
 
   const reportQuery = useOeeReport(apiParams)
   const report = reportQuery.data
 
-  const periodLabel = useMemo(() => {
-    return `${appliedFilters.fromDate} → ${appliedFilters.toDate}`
-  }, [appliedFilters.fromDate, appliedFilters.toDate])
+  const periodLabel = `${appliedFilters.fromDate} → ${appliedFilters.toDate}`
 
   const trendChartTitle = useMemo(() => {
     if (report?.dailyTrend?.length) {
@@ -142,11 +130,13 @@ export default function OEEReportPage() {
     return "Xu Hướng OEE Theo Ngày"
   }, [report?.dailyTrend])
 
-  const handleApply = () => setAppliedFilters({ ...filters })
+  const handleApply = () =>
+    setAppliedFilters({ ...filters, assetIds: selectedAssets })
   const handleReset = () => {
-    const next = { ...defaultDateRange(), equipmentId: ALL_EQUIPMENT }
+    const next = defaultDateRange()
     setFilters(next)
-    setAppliedFilters(next)
+    setSelectedAssets([])
+    setAppliedFilters({ ...next, assetIds: [] })
   }
   const handleRefresh = () => {
     queryClient.invalidateQueries({ queryKey: ["reports", "oee-report"] })
@@ -210,62 +200,59 @@ export default function OEEReportPage() {
           </div>
         </div>
 
+        {/* ─── Filter Card ───────────────────────────────────────────────── */}
         <Card className="border-slate-200 p-4">
           <div className="flex flex-wrap items-end gap-4">
-            <div className="min-w-[200px] flex-1">
+            {/* Equipment multi-select */}
+            <div className="min-w-[220px] flex-1">
               <Label className="mb-2 block text-xs font-semibold text-slate-600">
                 THIẾT BỊ
               </Label>
-              <Select
-                value={filters.equipmentId}
-                onValueChange={(v) =>
-                  setFilters({ ...filters, equipmentId: v })
-                }
+              <AssetMultiSelect
+                assets={assetsSorted}
+                selected={selectedAssets}
+                onChange={handleAssetChange}
                 disabled={assetsLoading}
-              >
-                <SelectTrigger className="h-9 text-sm">
-                  <SelectValue
-                    placeholder={
-                      assetsLoading ? "Đang tải thiết bị..." : "Chọn thiết bị"
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL_EQUIPMENT}>Tất cả thiết bị</SelectItem>
-                  {assetsSorted.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.code ? `${a.name} (${a.code})` : a.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              />
             </div>
+
+            {/* From date */}
             <div>
               <Label className="mb-2 block text-xs font-semibold text-slate-600">
-                TỪ NGÀY
+                {isMultiAsset ? "NGÀY" : "TỪ NGÀY"}
               </Label>
               <Input
                 type="date"
                 value={filters.fromDate}
-                onChange={(e) =>
-                  setFilters({ ...filters, fromDate: e.target.value })
-                }
+                onChange={(e) => handleFromDateChange(e.target.value)}
                 className="h-9 w-[140px] text-sm"
               />
             </div>
-            <div>
-              <Label className="mb-2 block text-xs font-semibold text-slate-600">
-                ĐẾN NGÀY
-              </Label>
-              <Input
-                type="date"
-                value={filters.toDate}
-                onChange={(e) =>
-                  setFilters({ ...filters, toDate: e.target.value })
-                }
-                className="h-9 w-[140px] text-sm"
-              />
-            </div>
+
+            {/* To date — hidden when multiple assets are selected */}
+            {!isMultiAsset && (
+              <div>
+                <Label className="mb-2 block text-xs font-semibold text-slate-600">
+                  ĐẾN NGÀY
+                </Label>
+                <Input
+                  type="date"
+                  value={filters.toDate}
+                  min={filters.fromDate}
+                  onChange={(e) => handleToDateChange(e.target.value)}
+                  className="h-9 w-[140px] text-sm"
+                />
+              </div>
+            )}
+
+            {/* Constraint notification */}
+            {isMultiAsset && (
+              <div className="flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                <span>⚠</span>
+                Chọn nhiều thiết bị chỉ được xem 1 ngày
+              </div>
+            )}
+
             <Button
               className="h-9 bg-orange-500 px-6 hover:bg-orange-600"
               onClick={handleApply}
@@ -294,6 +281,7 @@ export default function OEEReportPage() {
           </div>
         </Card>
 
+        {/* ─── Summary Cards ─────────────────────────────────────────────── */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-5">
           <Card className="border-t-4 border-t-orange-500 p-4">
             <div className="mb-1 text-xs font-semibold text-slate-600">
@@ -379,6 +367,7 @@ export default function OEEReportPage() {
           </Card>
         </div>
 
+        {/* ─── Bar Chart ─────────────────────────────────────────────────── */}
         <div className="grid grid-cols-1 gap-6">
           <Card className="p-4">
             <h3 className="mb-4 font-semibold text-slate-900">
@@ -412,6 +401,7 @@ export default function OEEReportPage() {
           </Card>
         </div>
 
+        {/* ─── Trend Line Chart ──────────────────────────────────────────── */}
         <Card className="p-4">
           <div className="mb-4 flex items-center justify-between">
             <h3 className="font-semibold text-slate-900">{trendChartTitle}</h3>
@@ -469,6 +459,7 @@ export default function OEEReportPage() {
           )}
         </Card>
 
+        {/* ─── Detail Table ──────────────────────────────────────────────── */}
         <Card className="p-4">
           <div className="mb-4 flex items-center justify-between">
             <h3 className="font-semibold text-slate-900">

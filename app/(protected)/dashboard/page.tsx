@@ -56,22 +56,22 @@ function getCardTheme(status: string) {
   switch (status) {
     case "running":
       return {
-        headerBg: "bg-[#16a34a]", // green-600
-        bodyBg: "bg-[#22c55e]",   // green-500
-        ringValue: "text-[#052e16]", // green-950
-        ringTrack: "text-[#86efac]", // green-300
+        headerBg: "bg-[#97fb8b]",
+        bodyBg: "bg-[#61ec5f]",
+        ringValue: "text-[#052e16]",
+        ringTrack: "text-[#86efac]",
       }
     case "idle":
       return {
-        headerBg: "bg-orange-600",
-        bodyBg: "bg-orange-500",
-        ringValue: "text-orange-950",
-        ringTrack: "text-orange-300",
+        headerBg: "bg-[#ffff93]",
+        bodyBg: "bg-[#fefa65]",
+        ringValue: "text-yellow-900",
+        ringTrack: "text-yellow-300",
       }
     case "error":
       return {
-        headerBg: "bg-red-700",
-        bodyBg: "bg-red-600",
+        headerBg: "bg-[#ff6c72]",
+        bodyBg: "bg-[#fe2c35]",
         ringValue: "text-red-950",
         ringTrack: "text-red-300",
       }
@@ -115,48 +115,48 @@ function MachineCard({ machine }: { machine: DashboardMachine }) {
       style={{ animation: isError ? "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite" : "none" }}
     >
       {/* Header */}
-      <div className={cn("pt-4 pb-3 flex flex-col items-center justify-center border-b border-black/5", theme.headerBg)}>
-        <h3 className="text-4xl font-bold tracking-tight text-black">{machine.name}</h3>
-        <p className="text-sm font-semibold tracking-wide text-black mt-1 uppercase">
+      <div className={cn("pt-2 pb-2 flex flex-col items-center justify-center border-b border-black/5", theme.headerBg)}>
+        <h3 className="text-lg font-bold tracking-tight text-black">{machine.name}</h3>
+        <p className="text-xs font-semibold tracking-wide text-black mt-0.5 uppercase">
           {machine.status} - {displayTime}
         </p>
       </div>
 
       {/* Body */}
-      <div className={cn("p-6 flex flex-col items-center space-y-8", theme.bodyBg)}>
+      <div className={cn("p-3 flex flex-col items-center space-y-3", theme.bodyBg)}>
         {/* OEE Donut Chart */}
-        <div className="relative w-56 h-56">
+        <div className="relative w-44 h-44">
           <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
             <circle
               cx="50" cy="50" r={radius}
-              stroke="currentColor" strokeWidth="12" fill="none"
+              stroke="currentColor" strokeWidth="9" fill="none"
               className={theme.ringTrack}
             />
             <circle
               cx="50" cy="50" r={radius}
-              stroke="currentColor" strokeWidth="12" fill="none"
+              stroke="currentColor" strokeWidth="9" fill="none"
               strokeDasharray={strokeDasharray}
               strokeLinecap="butt"
               className={theme.ringValue}
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-[4rem] leading-none font-bold text-black tracking-tighter">
+            <span className="text-4xl leading-none font-bold text-black tracking-tighter">
               {machine.oee.toFixed(1)}
             </span>
-            <span className="text-base font-bold text-black/80 mt-2">% OEE</span>
+            <span className="text-sm font-bold text-black/80 mt-1">% OEE</span>
           </div>
         </div>
 
         {/* Job & Output Info */}
-        <div className="w-full flex items-end justify-between px-2">
+        <div className="w-full flex items-end justify-between px-1">
           <div className="text-left">
-            <p className="text-xs font-bold text-black/60 uppercase tracking-widest mb-1">Mã SP</p>
-            <p className="text-[1.1rem] font-bold text-black">{machine.jobId || "---"}</p>
+            <p className="text-[10px] font-bold text-black/60 uppercase tracking-widest mb-0.5">Mã SP</p>
+            <p className="text-xs font-bold text-black">{machine.jobId || "---"}</p>
           </div>
           <div className="text-right">
-            <p className="text-xs font-bold text-black/60 uppercase tracking-widest mb-1">Sản lượng</p>
-            <p className="text-[1.1rem] font-bold text-black">
+            <p className="text-[10px] font-bold text-black/60 uppercase tracking-widest mb-0.5">Sản lượng</p>
+            <p className="text-xs font-bold text-black">
               {machine.actualQty.toLocaleString("en-US")} / {machine.targetQty.toLocaleString("en-US")}
             </p>
           </div>
@@ -164,9 +164,9 @@ function MachineCard({ machine }: { machine: DashboardMachine }) {
       </div>
 
       {/* Footer */}
-      <div className={cn("py-3 px-6 flex justify-between items-center bg-black/5 backdrop-blur-sm border-t border-black/10", theme.bodyBg)}>
-        <span className="text-xs font-bold text-black/80">08:00 - 17:20</span>
-        <span className="text-xs font-bold text-black/80">Tỷ lệ chạy: {machine.availability.toFixed(1)}%</span>
+      <div className={cn("py-1.5 px-3 flex justify-between items-center bg-black/5 backdrop-blur-sm border-t border-black/10", theme.bodyBg)}>
+        <span className="text-[10px] font-bold text-black/80">08:00 - 17:20</span>
+        <span className="text-[10px] font-bold text-black/80">A: {machine.availability.toFixed(1)}%</span>
       </div>
     </div>
   )
@@ -265,7 +265,7 @@ export default function DashboardPage() {
             Không có dữ liệu cho khu vực này
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             {sortedMachines.map((machine) => (
               <MachineCard key={machine.id} machine={machine} />
             ))}

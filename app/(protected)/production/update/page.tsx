@@ -214,11 +214,11 @@ export default function ProductionUpdatePage() {
   };
 
   const handleTaskClick = async (task: Task) => {
-    // Important: do not start production from "Cập nhật tiến độ sản xuất"
+    // Important: do not start production from "Update Production Progress"
     // for tasks that are still waiting/pending.
     if (task.status === "pending") {
-      toast.message("Lệnh đang ở trạng thái Chờ", {
-        description: "Vui lòng bắt đầu sản xuất ở màn Bắt đầu sản xuất trước khi cập nhật tiến độ.",
+      toast.message("Order is in Pending status", {
+        description: "Please start production in the Start Production screen before updating progress.",
       });
       return;
     }
@@ -349,7 +349,7 @@ export default function ProductionUpdatePage() {
           </div>
 
           <span className="text-sm text-muted-foreground font-medium sm:ml-auto pt-1 sm:pt-0 w-full sm:w-auto text-center sm:text-left">
-            {filteredTasks.length} / {tasks.length} nhiệm vụ
+            {filteredTasks.length} / {tasks.length} tasks
           </span>
         </div>
       </Card>

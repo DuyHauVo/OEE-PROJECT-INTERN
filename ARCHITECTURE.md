@@ -171,7 +171,7 @@ export default function ProductionShiftPage() {
 ## Anti-patterns — Do NOT do this
 
 ```typescript
-// ❌ WRONG — page gọi API client trực tiếp
+// ❌ WRONG — page calls API client directly
 import { machineOperationAnalysisApi } from '@/features/.../api'
 const { data } = useQuery({ queryFn: () => machineOperationAnalysisApi.getTimeline(...) })
 
