@@ -10,12 +10,13 @@ import { filterNgReasonsForProduct } from "@/features/ng-reasons/utils/ng-reason
 import {
   useCompleteProductionLogMutation,
   usePauseProductionLogMutation,
+  useProductionLogByIdQuery,
   useProductionLogsQuery,
   useResumeProductionLogMutation,
   useStartProductionMutation,
   useUpdateProductionLogMutation,
 } from "@/features/production/hooks/useProductionLogs";
-import { productionLogsApi } from "@/features/production/api/production-logs.api";
+import { mapProductionLogToInitialDialogData } from "@/features/production/utils/map-production-log-to-initial-dialog";
 import { TaskDetailModal } from "@/components/oee/task-detail-modal";
 import { ProductionUpdateDialog } from "@/components/oee/production-update-dialog";
 import { Button } from "@/components/ui/button";
@@ -116,27 +117,30 @@ export default function ProductionUpdatePage() {
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [selectedLogId, setSelectedLogId] = useState<string>("");
-  const [initialDialogData, setInitialDialogData] = useState<{
-    cumulativeQuantity: number;
-    ngQuantity: number;
-    ngEntries: Array<{
-      id: string;
-      time: string;
-      quantity: number;
-      reason: string;
-    }>;
-    stoppageEntries: Array<{
-      id: string;
-      time: string;
-      interval: string;
-      reason: string;
-    }>;
-    logStatus: "IN_PROGRESS" | "PAUSED" | "COMPLETED";
-    runTime: number;
-    idleTime: number;
-    stopTime: number;
-  } | null>(null);
   const [taskDetailModalOpen, setTaskDetailModalOpen] = useState(false);
+
+  const productionLogQuery = useProductionLogByIdQuery(
+    selectedLogId || undefined,
+    { enabled: detailDialogOpen && Boolean(selectedLogId) },
+  );
+
+  const initialDialogData = useMemo(
+    () =>
+      productionLogQuery.data
+        ? mapProductionLogToInitialDialogData(productionLogQuery.data)
+        : undefined,
+    [productionLogQuery.data],
+  );
+
+  useEffect(() => {
+    if (!detailDialogOpen || !selectedLogId) return;
+    if (!productionLogQuery.isError) return;
+    toast.error(
+      (productionLogQuery.error as { response?: { data?: { message?: string } } })?.response?.data
+        ?.message || "Không thể tải nhật ký sản xuất",
+    );
+    setDetailDialogOpen(false);
+  }, [detailDialogOpen, selectedLogId, productionLogQuery.isError, productionLogQuery.error]);
 
   const stoppageReasonsForTask = useMemo(
     () =>
@@ -224,47 +228,12 @@ export default function ProductionUpdatePage() {
         task.status === "completed"
           ? getLatestLogId(task)
           : await getOrCreateActiveLog(task);
-      const log = logId ? await productionLogsApi.getById(logId) : null;
+      if (!logId) {
+        toast.error("Không tìm thấy nhật ký sản xuất cho nhiệm vụ này");
+        return;
+      }
       setSelectedTask(task);
       setSelectedLogId(logId);
-      setInitialDialogData(
-        log
-          ? {
-              cumulativeQuantity: Number(
-                log.cumulativeQuantity || log.goodQuantity || 0,
-              ),
-              ngQuantity: Number(log.ngQuantity || 0),
-              ngEntries: (log.ngRecords || []).map((item, idx) => ({
-                id: `ng-prefill-${idx}`,
-                time: "-",
-                quantity: Number(item.quantity || 0),
-                reason: item.reason || "",
-              })),
-              stoppageEntries: (log.stopRecords || []).map((item, idx) => ({
-                id: `stop-prefill-${idx}`,
-                time: "-",
-                interval:
-                  item.notes && String(item.notes).trim() !== ""
-                    ? String(item.notes)
-                    : `${Number(item.durationSec || 0)} giây`,
-                reason: item.reason || "",
-              })),
-              logStatus: log.status,
-              runTime: Number(log.actualRunTimeSec || 0),
-              idleTime: Number(log.totalIdleTimeSec || 0),
-              stopTime: Number(log.totalStopTimeSec || 0),
-            }
-          : {
-              cumulativeQuantity: 0,
-              ngQuantity: 0,
-              ngEntries: [],
-              stoppageEntries: [],
-              logStatus: "IN_PROGRESS",
-              runTime: 0,
-              idleTime: 0,
-              stopTime: 0,
-            },
-      );
       setDetailDialogOpen(true);
     } catch (error: any) {
       toast.error(
@@ -687,7 +656,12 @@ export default function ProductionUpdatePage() {
         ngReasons={ngReasonsForTask}
         stoppageReasons={stoppageReasonsForTask}
         readOnly={selectedTask?.status === "completed"}
-        initialData={initialDialogData || undefined}
+        initialData={initialDialogData}
+        isInitialDataLoading={
+          Boolean(detailDialogOpen && selectedLogId) &&
+          productionLogQuery.isPending &&
+          !productionLogQuery.data
+        }
         onPause={async () => {
           if (!selectedLogId) {
             toast.error("Không tìm thấy nhật ký sản xuất để tạm dừng");

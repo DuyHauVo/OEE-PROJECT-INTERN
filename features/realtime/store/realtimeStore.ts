@@ -34,7 +34,7 @@ type RealtimeStore = {
 };
 
 function getWsBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_WS_URL || 'http://localhost:3010';
+  return process.env.NEXT_PUBLIC_WS_URL || 'http://localhost:3011';
 }
 
 function getAuthToken(): string | undefined {
@@ -90,6 +90,8 @@ export const useRealtimeStore = create<RealtimeStore>((set, get) => ({
     });
 
     socket.on('asset_attribute_update', (msg: any) => {
+      // eslint-disable-next-line no-console
+      console.log('[realtime] asset_attribute_update', msg);
       const assetId = String(msg?.assetId ?? '');
       if (!assetId) return;
 
