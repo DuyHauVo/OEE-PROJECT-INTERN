@@ -6,7 +6,10 @@ import {
   type CreateProductCycleDto,
   productCyclesApi,
   type UpdateProductCycleDto,
+  type ProductCycle,
 } from '@/features/asset/api/product-cycles.api'
+
+export type { ProductCycle }
 
 export const PRODUCT_CYCLES_QUERY_KEY = ['product-cycles'] as const
 

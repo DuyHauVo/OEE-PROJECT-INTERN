@@ -19,6 +19,19 @@ export function useProductionLogsQuery(filters?: Record<string, string | undefin
   })
 }
 
+export function useProductionLogByIdQuery(
+  logId: string | undefined,
+  options: { enabled?: boolean } = {},
+) {
+  const { enabled = true } = options
+  return useQuery({
+    queryKey: [...PRODUCTION_LOGS_QUERY_KEY, 'detail', logId],
+    queryFn: () => productionLogsApi.getById(logId!),
+    enabled: Boolean(logId) && enabled,
+    staleTime: 0,
+  })
+}
+
 export function useStartProductionMutation() {
   const queryClient = useQueryClient()
   return useMutation({

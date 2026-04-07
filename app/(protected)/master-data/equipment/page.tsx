@@ -97,12 +97,12 @@ export default function EquipmentPage() {
 
   const handleSubmit = (data: Record<string, unknown>) => {
     const statusRaw = String(data.status || "active").toLowerCase()
-    const payload: Record<string, unknown> = {
-      code: data.code,
-      name: data.name,
-      groupNodeId: data.areaId,
-      description: data.description || "",
-      status: statusRaw === "inactive" ? "INACTIVE" : "ACTIVE",
+    const payload = {
+      code: data.code as string,
+      name: data.name as string,
+      groupNodeId: data.areaId as string | undefined,
+      description: (data.description as string) || undefined,
+      status: (statusRaw === "inactive" ? "INACTIVE" : "ACTIVE") as "ACTIVE" | "INACTIVE",
     }
 
     if (editingItem) {

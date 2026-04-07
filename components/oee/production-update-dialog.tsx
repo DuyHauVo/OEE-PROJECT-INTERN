@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { AlertTriangle, ArrowLeft, Pause, Play, Plus, Save, Square, X } from "lucide-react"
+import { AlertTriangle, ArrowLeft, Loader2, Pause, Play, Plus, Save, Square, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -14,10 +14,11 @@ import { toast } from "sonner"
 import { OEEMetricsCard } from "./oee-metrics-card"
 import type { ProductionAssignment } from "@/lib/types"
 import { useRealtimeAsset } from "@/features/realtime/hooks/useRealtimeAsset"
+import { useRealtimeStore } from "@/features/realtime/store/realtimeStore"
 
 type NgEntry = { id: string; time: string; quantity: number; reason: string }
 type StoppageEntry = { id: string; time: string; interval: string; reason: string }
-type InitialDialogData = {
+export type InitialDialogData = {
   cumulativeQuantity: number
   ngQuantity: number
   ngEntries: NgEntry[]
@@ -48,6 +49,8 @@ interface ProductionUpdateDialogProps {
   onResume?: () => Promise<void> | void
   readOnly?: boolean
   initialData?: InitialDialogData
+  /** True while production log is loading after dialog open (avoids flashing empty form). */
+  isInitialDataLoading?: boolean
 }
 
 const iotStoppageIntervals = ["06:12 – 06:28", "07:45 – 07:52", "09:03 – 09:34"]
@@ -59,9 +62,10 @@ const clampInt = (value: unknown, fallback = 0) => {
 }
 
 const formatTime = (seconds: number) => {
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  const s = seconds % 60
+  const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
   return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
 }
 
@@ -82,17 +86,14 @@ export function ProductionUpdateDialog({
   onResume,
   readOnly = false,
   initialData,
+  isInitialDataLoading = false,
 }: ProductionUpdateDialogProps) {
   const [isHydrated, setIsHydrated] = useState(false)
-  const [runningTime, setRunningTime] = useState(0)
   useEffect(() => {
     setIsHydrated(true)
   }, [])
 
-  const [isRunning, setIsRunning] = useState(false)
   const [isPaused, setIsPaused] = useState(false)
-  const [pauseStartTime, setPauseStartTime] = useState<number | null>(null)
-  const [totalWaitTime, setTotalWaitTime] = useState(0)
   const [updateForm, setUpdateForm] = useState({
     cumulativeQuantity: 0,
     ngQuantity: 0,
@@ -109,17 +110,26 @@ export function ProductionUpdateDialog({
 
   useEffect(() => {
     if (!open) return
-    setRunningTime(0)
     setIsCumulativeDirty(false)
     setCompleteConfirmOpen(false)
     const shouldPause = initialData?.logStatus === "PAUSED"
-    setIsRunning(!shouldPause)
     setIsPaused(shouldPause)
-    setPauseStartTime(shouldPause ? Date.now() : null)
-    setTotalWaitTime(0)
+
+    const equipmentId = selectedTask?.equipmentId ?? ""
+    const ngQ = initialData?.ngQuantity ?? 0
+    const apiCumulative = initialData?.cumulativeQuantity ?? 0
+    const rtActive =
+      Boolean(equipmentId && !readOnly && initialData?.logStatus !== "COMPLETED")
+    const live = equipmentId ? useRealtimeStore.getState().assetData[equipmentId] : undefined
+    let cumulativeQuantity = apiCumulative
+    if (rtActive && live !== undefined) {
+      const w = clampInt(live.cumulativeQty, 0)
+      if (w >= ngQ) cumulativeQuantity = w
+    }
+
     setUpdateForm({
-      cumulativeQuantity: initialData?.cumulativeQuantity ?? 0,
-      ngQuantity: initialData?.ngQuantity ?? 0,
+      cumulativeQuantity,
+      ngQuantity: ngQ,
       stoppageInterval: "",
       stoppageReason: "",
     })
@@ -127,16 +137,10 @@ export function ProductionUpdateDialog({
     setStoppageEntries(initialData?.stoppageEntries ?? [])
     setNgEntryForm({ quantity: "", reason: "" })
     setCompleteForm({
-      actualQuantity: initialData?.cumulativeQuantity ?? 0,
-      ngQuantity: initialData?.ngQuantity ?? 0,
+      actualQuantity: cumulativeQuantity,
+      ngQuantity: ngQ,
     })
-  }, [open, selectedTask?.id, initialData])
-
-  useEffect(() => {
-    if (!isRunning || isPaused) return
-    const interval = setInterval(() => setRunningTime((prev) => prev + 1), 1000)
-    return () => clearInterval(interval)
-  }, [isRunning, isPaused])
+  }, [open, selectedTask?.id, initialData, readOnly])
 
   const realtimeEnabled = Boolean(
     open && selectedTask?.equipmentId && !readOnly && initialData?.logStatus !== "COMPLETED",
@@ -145,24 +149,26 @@ export function ProductionUpdateDialog({
     realtimeEnabled ? selectedTask?.equipmentId : undefined,
   )
 
-  const currentWaitTime = useMemo(() => {
-    if (!isPaused || pauseStartTime === null) return totalWaitTime
-    const currentPauseTime = Math.floor((Date.now() - pauseStartTime) / 1000)
-    return totalWaitTime + currentPauseTime
-  }, [isPaused, pauseStartTime, totalWaitTime])
+  const useLiveWsTelemetry = Boolean(realtimeEnabled && realtimeData !== undefined)
 
-  const waitSeconds = readOnly
+  const idleSeconds = readOnly
     ? (initialData?.idleTime ?? 0)
-    : (realtimeData?.idleTimeSec ?? currentWaitTime)
+    : useLiveWsTelemetry
+      ? (realtimeData!.idleTimeSec ?? 0)
+      : (initialData?.idleTime ?? 0)
   const runSeconds = readOnly
     ? (initialData?.runTime ?? 0)
-    : (realtimeData?.runTimeSec ?? runningTime)
+    : useLiveWsTelemetry
+      ? (realtimeData!.runTimeSec ?? 0)
+      : (initialData?.runTime ?? 0)
   const stopSeconds = readOnly
     ? (initialData?.stopTime ?? 0)
-    : (realtimeData?.stopTimeSec ?? 0)
+    : useLiveWsTelemetry
+      ? (realtimeData!.stopTimeSec ?? 0)
+      : (initialData?.stopTime ?? 0)
 
   const oeeMetrics = useMemo(() => {
-    const availabilityBase = Math.max(1, runSeconds + waitSeconds)
+    const availabilityBase = Math.max(1, runSeconds + idleSeconds)
     const availability = (runSeconds / availabilityBase) * 100
     const performance =
       selectedTask?.targetQuantity && selectedTask.targetQuantity > 0
@@ -174,7 +180,7 @@ export function ProductionUpdateDialog({
         : 100
     const oee = (availability / 100) * (performance / 100) * (quality / 100) * 100
     return { availability, performance, quality, oee }
-  }, [runSeconds, waitSeconds, updateForm.cumulativeQuantity, updateForm.ngQuantity, selectedTask?.targetQuantity])
+  }, [runSeconds, idleSeconds, updateForm.cumulativeQuantity, updateForm.ngQuantity, selectedTask?.targetQuantity])
 
   const differenceQuantity = useMemo(
     () => Math.max(0, (selectedTask?.targetQuantity || 0) - (updateForm.cumulativeQuantity || 0)),
@@ -209,20 +215,12 @@ export function ProductionUpdateDialog({
   const handlePauseToggle = async () => {
     if (readOnly) return
     if (isPaused) {
-      if (pauseStartTime) {
-        const waitDuration = Math.floor((Date.now() - pauseStartTime) / 1000)
-        setTotalWaitTime((prev) => prev + waitDuration)
-      }
       await onResume?.()
-      setPauseStartTime(null)
       setIsPaused(false)
-      setIsRunning(true)
       return
     }
     await onPause?.()
-    setPauseStartTime(Date.now())
     setIsPaused(true)
-    setIsRunning(false)
   }
 
   const handleAddNgEntry = () => {
@@ -282,11 +280,12 @@ export function ProductionUpdateDialog({
     if (!open) return
     if (readOnly) return
     if (isCumulativeDirty) return
-    const next = clampInt(realtimeData?.cumulativeQty, 0)
+    if (realtimeData === undefined) return
+    const next = clampInt(realtimeData.cumulativeQty, 0)
     if (next < (updateForm.ngQuantity || 0)) return
     setUpdateForm((f) => (f.cumulativeQuantity === next ? f : { ...f, cumulativeQuantity: next }))
     setCompleteForm((f) => (f.actualQuantity === next ? f : { ...f, actualQuantity: next }))
-  }, [open, readOnly, isCumulativeDirty, realtimeData?.cumulativeQty, updateForm.ngQuantity])
+  }, [open, readOnly, isCumulativeDirty, realtimeData, updateForm.ngQuantity])
 
   useEffect(() => {
     if (!open) return
@@ -390,7 +389,18 @@ export function ProductionUpdateDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="p-4 sm:p-6 space-y-4 sm:space-y-6 pb-6">
+        <div className="relative flex-1 min-h-0">
+          {isInitialDataLoading ? (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/80">
+              <Loader2 className="h-9 w-9 animate-spin text-slate-500" aria-label="Đang tải" />
+            </div>
+          ) : null}
+          <div
+            className={cn(
+              "p-4 sm:p-6 space-y-4 sm:space-y-6 pb-6",
+              isInitialDataLoading && "pointer-events-none opacity-40",
+            )}
+          >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Badge variant="outline" className={cn("gap-1", isPaused ? "border-amber-400 bg-amber-50 text-amber-700" : "border-green-400 bg-green-50 text-green-700")}>
               <span className={cn("w-2 h-2 rounded-full", isPaused ? "bg-amber-500" : "bg-green-500 animate-pulse")} />
@@ -409,7 +419,7 @@ export function ProductionUpdateDialog({
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
             <div><Label className="text-xs text-slate-500">Sản lượng cộng dồn</Label><Input type="number" value={updateForm.cumulativeQuantity} onChange={(e) => handleCumulativeChange(e.target.value)} className="mt-1" readOnly={readOnly} /></div>
             <div><Label className="text-xs text-slate-500">SL chênh lệch</Label><Input readOnly className="mt-1 bg-slate-100" value={differenceQuantity} /></div>
-            <div><Label className="text-xs text-slate-500">TG chờ</Label><div className="mt-1 text-center py-2 rounded-md font-mono font-bold border bg-amber-100 text-amber-700 border-amber-300">{formatTime(waitSeconds)}</div></div>
+            <div><Label className="text-xs text-slate-500">TG chờ</Label><div className="mt-1 text-center py-2 rounded-md font-mono font-bold border bg-amber-100 text-amber-700 border-amber-300">{formatTime(idleSeconds)}</div></div>
             <div><Label className="text-xs text-slate-500">Tổng TG chạy</Label><div className="mt-1 bg-green-600 text-white text-center py-2 rounded-md font-mono font-bold">{formatTime(runSeconds)}</div></div>
           </div>
 
@@ -731,6 +741,7 @@ export function ProductionUpdateDialog({
               </div>
             </DialogContent>
           </Dialog>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
