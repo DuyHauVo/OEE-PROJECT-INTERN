@@ -136,11 +136,19 @@ export default function ProductionUpdatePage() {
     if (!detailDialogOpen || !selectedLogId) return;
     if (!productionLogQuery.isError) return;
     toast.error(
-      (productionLogQuery.error as { response?: { data?: { message?: string } } })?.response?.data
-        ?.message || "Không thể tải nhật ký sản xuất",
+      (
+        productionLogQuery.error as {
+          response?: { data?: { message?: string } };
+        }
+      )?.response?.data?.message || "Không thể tải nhật ký sản xuất",
     );
     setDetailDialogOpen(false);
-  }, [detailDialogOpen, selectedLogId, productionLogQuery.isError, productionLogQuery.error]);
+  }, [
+    detailDialogOpen,
+    selectedLogId,
+    productionLogQuery.isError,
+    productionLogQuery.error,
+  ]);
 
   const stoppageReasonsForTask = useMemo(
     () =>
@@ -161,7 +169,11 @@ export default function ProductionUpdatePage() {
     return tasks.filter((task) => {
       const logsForTask = productionLogs
         .filter((l) => l.assignmentId === task.id)
-        .sort((a, b) => new Date(b.actualStartTime || 0).getTime() - new Date(a.actualStartTime || 0).getTime());
+        .sort(
+          (a, b) =>
+            new Date(b.actualStartTime || 0).getTime() -
+            new Date(a.actualStartTime || 0).getTime(),
+        );
       const latestLog = logsForTask[0];
       const displayStatus = normalizeDisplayStatus(
         task.status,
@@ -218,7 +230,8 @@ export default function ProductionUpdatePage() {
     // for tasks that are still waiting/pending.
     if (task.status === "pending") {
       toast.message("Order is in Pending status", {
-        description: "Please start production in the Start Production screen before updating progress.",
+        description:
+          "Please start production in the Start Production screen before updating progress.",
       });
       return;
     }
@@ -243,7 +256,17 @@ export default function ProductionUpdatePage() {
   };
 
   const handleTaskCodeClick = (task: Task) => {
-    setSelectedTask(task);
+    const logsForTask = productionLogs
+      .filter((l) => l.assignmentId === task.id)
+      .sort(
+        (a, b) =>
+          new Date(b.actualStartTime || 0).getTime() -
+          new Date(a.actualStartTime || 0).getTime(),
+      );
+    const log = logsForTask[0];
+    const displayStatus = normalizeDisplayStatus(task.status, log?.status);
+
+    setSelectedTask({ ...task, status: displayStatus as any });
     setTaskDetailModalOpen(true);
   };
 
@@ -402,7 +425,11 @@ export default function ProductionUpdatePage() {
                     const absoluteIdx = (currentPage - 1) * pageSize + idx + 1;
                     const logsForTask = productionLogs
                       .filter((l) => l.assignmentId === task.id)
-                      .sort((a, b) => new Date(b.actualStartTime || 0).getTime() - new Date(a.actualStartTime || 0).getTime());
+                      .sort(
+                        (a, b) =>
+                          new Date(b.actualStartTime || 0).getTime() -
+                          new Date(a.actualStartTime || 0).getTime(),
+                      );
                     const log = logsForTask[0];
                     const displayStatus = normalizeDisplayStatus(
                       task.status,
@@ -493,7 +520,11 @@ export default function ProductionUpdatePage() {
             paginatedTasks.map((task) => {
               const logsForTask = productionLogs
                 .filter((l) => l.assignmentId === task.id)
-                .sort((a, b) => new Date(b.actualStartTime || 0).getTime() - new Date(a.actualStartTime || 0).getTime());
+                .sort(
+                  (a, b) =>
+                    new Date(b.actualStartTime || 0).getTime() -
+                    new Date(a.actualStartTime || 0).getTime(),
+                );
               const log = logsForTask[0];
               const displayStatus = normalizeDisplayStatus(
                 task.status,
@@ -586,10 +617,14 @@ export default function ProductionUpdatePage() {
                         className="w-full sm:w-auto font-medium"
                       >
                         <Eye className="h-4 w-4 mr-2" />
-                        {task.status === "completed" ? "Xem chi tiết" : "Cập nhật"}
+                        {task.status === "completed"
+                          ? "Xem chi tiết"
+                          : "Cập nhật"}
                       </Button>
                     ) : (
-                      <span className="text-muted-foreground w-full text-right">-</span>
+                      <span className="text-muted-foreground w-full text-right">
+                        -
+                      </span>
                     )}
                   </div>
                 </Card>
@@ -662,19 +697,21 @@ export default function ProductionUpdatePage() {
           productionLogQuery.isPending &&
           !productionLogQuery.data
         }
-        onPause={async () => {
+        onPause={async (payload) => {
           if (!selectedLogId) {
             toast.error("Không tìm thấy nhật ký sản xuất để tạm dừng");
             return;
           }
           await pauseLogMutation.mutateAsync(selectedLogId);
+          toast.success("Đã ghi nhận và tạm dừng sản xuất");
         }}
-        onResume={async () => {
+        onResume={async (payload) => {
           if (!selectedLogId) {
             toast.error("Không tìm thấy nhật ký sản xuất để tiếp tục");
             return;
           }
           await resumeLogMutation.mutateAsync(selectedLogId);
+          toast.success("Đã ghi nhận và tiếp tục sản xuất");
         }}
         onSave={async (payload) => {
           if (selectedTask?.status === "completed") {
@@ -706,7 +743,17 @@ export default function ProductionUpdatePage() {
               })),
             },
           });
+
+          // Sync pause state only on save
+          const wasPaused = initialDialogData?.logStatus === "PAUSED";
+          if (payload.isPaused && !wasPaused) {
+            await pauseLogMutation.mutateAsync(selectedLogId);
+          } else if (!payload.isPaused && wasPaused) {
+            await resumeLogMutation.mutateAsync(selectedLogId);
+          }
+
           toast.success("Đã lưu cập nhật sản xuất");
+          setDetailDialogOpen(false);
         }}
         onComplete={async (payload) => {
           if (selectedTask?.status === "completed") {
@@ -749,8 +796,10 @@ export default function ProductionUpdatePage() {
           open={taskDetailModalOpen}
           onOpenChange={setTaskDetailModalOpen}
           task={selectedTask}
+          actionLabel="Cập nhật sản xuất"
           onStartProduction={() => {
             setTaskDetailModalOpen(false);
+            handleTaskClick(selectedTask);
           }}
         />
       )}

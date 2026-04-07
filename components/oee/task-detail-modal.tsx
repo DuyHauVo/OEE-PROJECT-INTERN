@@ -18,6 +18,7 @@ interface TaskDetailModalProps {
   onOpenChange: (open: boolean) => void
   onStartProduction: () => void | Promise<void>
   loading?: boolean
+  actionLabel?: string
 }
 
 export function TaskDetailModal({
@@ -26,6 +27,7 @@ export function TaskDetailModal({
   onOpenChange,
   onStartProduction,
   loading = false,
+  actionLabel = "Bắt đầu sản xuất",
 }: TaskDetailModalProps) {
   if (!task) return null
 
@@ -34,6 +36,7 @@ export function TaskDetailModal({
       pending: { label: "Chờ thực hiện", variant: "secondary" },
       "in-progress": { label: "Đang thực hiện", variant: "default" },
       completed: { label: "Hoàn thành", variant: "outline" },
+      stopped: { label: "Dừng", variant: "destructive" },
     }
     return statusMap[status] || { label: status, variant: "secondary" }
   }
@@ -150,7 +153,7 @@ export function TaskDetailModal({
             disabled={loading}
             className="bg-blue-600 hover:bg-blue-700 w-full min-h-11 sm:w-auto touch-manipulation"
           >
-            {loading ? "Đang xử lý..." : "Bắt đầu sản xuất"}
+            {loading ? "Đang xử lý..." : actionLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -35,6 +35,7 @@ export interface ProductionUpdateDialogPayload {
   ngEntries: NgEntry[]
   stoppageEntries: StoppageEntry[]
   metrics: { availability: number; performance: number; quality: number; oee: number }
+  isPaused: boolean
 }
 
 interface ProductionUpdateDialogProps {
@@ -45,8 +46,8 @@ interface ProductionUpdateDialogProps {
   stoppageReasons: Array<{ id: string; code?: string; name: string }>
   onSave: (payload: ProductionUpdateDialogPayload) => Promise<void> | void
   onComplete: (payload: ProductionUpdateDialogPayload) => Promise<void> | void
-  onPause?: () => Promise<void> | void
-  onResume?: () => Promise<void> | void
+  onPause?: (payload: ProductionUpdateDialogPayload) => Promise<void> | void
+  onResume?: (payload: ProductionUpdateDialogPayload) => Promise<void> | void
   readOnly?: boolean
   initialData?: InitialDialogData
   /** True while production log is loading after dialog open (avoids flashing empty form). */
@@ -208,19 +209,14 @@ export function ProductionUpdateDialog({
       ngEntries,
       stoppageEntries,
       metrics: oeeMetrics,
+      isPaused,
     }),
-    [updateForm.cumulativeQuantity, updateForm.ngQuantity, ngEntries, stoppageEntries, oeeMetrics],
+    [updateForm.cumulativeQuantity, updateForm.ngQuantity, ngEntries, stoppageEntries, oeeMetrics, isPaused],
   )
 
   const handlePauseToggle = async () => {
     if (readOnly) return
-    if (isPaused) {
-      await onResume?.()
-      setIsPaused(false)
-      return
-    }
-    await onPause?.()
-    setIsPaused(true)
+    setIsPaused((p) => !p)
   }
 
   const handleAddNgEntry = () => {
@@ -279,13 +275,14 @@ export function ProductionUpdateDialog({
   useEffect(() => {
     if (!open) return
     if (readOnly) return
+    if (isPaused) return
     if (isCumulativeDirty) return
     if (realtimeData === undefined) return
     const next = clampInt(realtimeData.cumulativeQty, 0)
     if (next < (updateForm.ngQuantity || 0)) return
     setUpdateForm((f) => (f.cumulativeQuantity === next ? f : { ...f, cumulativeQuantity: next }))
     setCompleteForm((f) => (f.actualQuantity === next ? f : { ...f, actualQuantity: next }))
-  }, [open, readOnly, isCumulativeDirty, realtimeData, updateForm.ngQuantity])
+  }, [open, readOnly, isPaused, isCumulativeDirty, realtimeData, updateForm.ngQuantity])
 
   useEffect(() => {
     if (!open) return

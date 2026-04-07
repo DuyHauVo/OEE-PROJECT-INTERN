@@ -54,6 +54,7 @@ export function useUpdateProductionLogMutation() {
       productionLogsApi.update(id, dto),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PRODUCTION_LOGS_QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: ASSIGNMENTS_QUERY_KEY })
       toast.success('Đã cập nhật tiến độ sản xuất')
     },
     onError: (error: any) => {
@@ -84,6 +85,7 @@ export function usePauseProductionLogMutation() {
     mutationFn: (id: string) => productionLogsApi.pause(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PRODUCTION_LOGS_QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: ASSIGNMENTS_QUERY_KEY })
     },
     onError: (error: any) => {
       toast.error(error?.response?.data?.message || 'Lỗi khi tạm dừng')
@@ -97,6 +99,7 @@ export function useResumeProductionLogMutation() {
     mutationFn: (id: string) => productionLogsApi.resume(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PRODUCTION_LOGS_QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: ASSIGNMENTS_QUERY_KEY })
     },
     onError: (error: any) => {
       toast.error(error?.response?.data?.message || 'Lỗi khi tiếp tục')
