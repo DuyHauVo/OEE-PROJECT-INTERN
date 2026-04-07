@@ -14,8 +14,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 
 # Public env var baked into the client bundle at build time.
 ARG NEXT_PUBLIC_API_URL=http://localhost:3010/api
+ARG NEXT_PUBLIC_WS_URL=http://localhost:3011
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
-
+ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
@@ -31,7 +32,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # Keep the same value available at runtime as well.
 # Note: client-side code uses the build-time value.
 ARG NEXT_PUBLIC_API_URL=http://localhost:3010/api
+ARG NEXT_PUBLIC_WS_URL=http://localhost:3011
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL
 ENV PORT=3000
 
 COPY --from=deps /app/node_modules ./node_modules
